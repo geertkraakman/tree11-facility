@@ -400,6 +400,12 @@
             <option value="open">Alleen openstaand</option>
             <option value="done">Alleen afgerond</option>
           </select>
+          <select id="task-when-filter" aria-label="Filter op moment" onchange="renderTasks()" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+            <option value="all">Alle data</option>
+            <option value="today">📅 Vandaag</option>
+            <option value="week">🗓️ Deze week</option>
+            <option value="overdue">⛔ Achterstallig</option>
+          </select>
         </div>
 
         <!-- TAKEN VAN DE GEKOZEN AFDELING (OPENSTAAND & AFGEROND) -->
@@ -418,6 +424,9 @@
             <div class="flex flex-wrap gap-2">
               <button onclick="openSmartWizardModal()" class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition">
                 🧠 Slim Stappenplan Maken
+              </button>
+              <button type="button" id="import-plan-btn" onclick="openImportPlanModal()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm transition">
+                📥 Importeer AI / Claude JSON
               </button>
               <button onclick="openLessonsModal()" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold transition">
                 📚 Lessons Learned (<span id="lessons-count-badge">0</span>)
@@ -453,6 +462,9 @@
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="printProject(activeProjectId)" class="px-3.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm transition">
                   🖨️ Print / PDF
+                </button>
+                <button type="button" id="export-plan-btn" onclick="exportProjectPlanJson(activeProjectId)" title="Download dit stappenplan in hetzelfde formaat als de importer" class="px-3.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm transition">
+                  ⬇️ Plan exporteren (JSON)
                 </button>
                 <button type="button" onclick="openEditProjectModal(activeProjectId)" class="px-3.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm transition">
                   ✏️ Project bewerken
@@ -551,6 +563,7 @@
               <button onclick="setBpTool('erase')" id="bptool-erase" aria-label="Verwijder vorm: tik op een lijn, vlak of tekst" class="px-3 min-h-[44px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700">🧽 Verwijder vorm</button>
               <button onclick="setBpTool('text')" id="bptool-text" class="px-3 min-h-[44px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700">🔤 Tekst / Maat</button>
               <input id="bp-color" type="color" value="#dc2626" class="w-11 h-11 sm:w-8 sm:h-7 rounded cursor-pointer border border-slate-300" title="Kleur kiezen" />
+              <button type="button" onclick="exportBlueprintPng()" class="px-3 min-h-[44px] sm:min-h-0 sm:py-1 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-700">🖼️ Download PNG</button>
             </div>
 
             <div id="bp-media-usage" class="text-[11px] font-semibold text-slate-500"></div>
@@ -970,6 +983,15 @@
           <label class="block text-xs font-bold text-slate-700 mb-1">Extra notitie / benodigd materiaal</label>
           <textarea id="nt-notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
         </div>
+        <div>
+          <label for="nt-repeat" class="block text-xs font-bold text-slate-700 mb-1">🔁 Herhalen</label>
+          <select id="nt-repeat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            <option value="">Niet herhalen</option>
+            <option value="weekly">Wekelijks</option>
+            <option value="monthly">Maandelijks</option>
+          </select>
+          <p class="text-[11px] text-slate-500 mt-1">Na het afronden wordt automatisch de volgende taak ingepland.</p>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeModal('new-task-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
@@ -1214,6 +1236,162 @@
   </div>
 
   <!-- MODAL: PROJECTSTAP TOEVOEGEN -->
+  <div id="import-plan-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-2xl max-h-[94vh] flex flex-col">
+      <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">📥 Stappenplan importeren (JSON)</h3>
+        <button type="button" onclick="closeModal('import-plan-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="px-5 py-4 space-y-3 overflow-y-auto">
+        <p class="text-xs text-slate-600">Plak hieronder het JSON-plan dat Claude of een andere AI voor je heeft gemaakt. Er wordt niets naar een AI gestuurd en er staat geen sleutel in de app. Bestaande projecten, tekeningen en lessen blijven gewoon bewaard.</p>
+        <details class="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+          <summary class="cursor-pointer min-h-[40px] flex items-center text-xs font-extrabold text-slate-800">1 · Opdracht voor de AI klaarmaken (optioneel)</summary>
+          <div class="space-y-2 pb-2">
+            <label for="ip-brief" class="block text-xs font-bold text-slate-700">Wat wil je verbouwen?</label>
+            <textarea id="ip-brief" rows="2" maxlength="600" placeholder="Bijv. Bowlingcentrum ombouwen tot yogastudio met drie zalen en kleedkamers" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="copyAiPrompt()" class="min-h-[40px] px-3.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold">📋 Kopieer opdracht voor AI</button>
+              <span class="text-[11px] text-slate-500">Er wordt niets verstuurd. Plak de tekst zelf bij Claude of een andere AI.</span>
+            </div>
+            <textarea id="ip-prompt-out" rows="4" readonly class="hidden w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-mono" aria-label="Opdracht voor de AI"></textarea>
+          </div>
+        </details>
+        <div class="text-xs font-extrabold text-slate-800">2 · Plan plakken en toevoegen</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="ip-target" class="block text-xs font-bold text-slate-700 mb-1">Toevoegen aan</label>
+            <select id="ip-target" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"></select>
+          </div>
+          <div>
+            <label for="ip-start" class="block text-xs font-bold text-slate-700 mb-1">Startdatum van het plan</label>
+            <input id="ip-start" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+        </div>
+        <div id="ip-title-wrap">
+          <label for="ip-title" class="block text-xs font-bold text-slate-700 mb-1">Projectnaam (leeg = naam uit het plan)</label>
+          <input id="ip-title" type="text" maxlength="120" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="rounded-2xl border border-purple-200 bg-purple-50 px-3.5 py-3 space-y-2">
+          <label class="flex items-center gap-2.5 text-xs font-bold text-purple-950 min-h-[32px] cursor-pointer">
+            <input id="ip-make-tasks" type="checkbox" checked onchange="document.getElementById('ip-dept').disabled = !this.checked" class="w-5 h-5 accent-[#3B4622]" />
+            Ook taken aanmaken in afdeling
+          </label>
+          <select id="ip-dept" aria-label="Afdeling voor de taken" class="w-full px-3 py-2 rounded-xl border border-purple-200 text-xs bg-white"></select>
+          <p class="text-[11px] text-purple-900">Elke nieuwe, open stap wordt een taak met de datum uit het plan, de verantwoordelijke als uitvoerende, en afhankelijkheid en klaar-criterium in de notitie. Staat bij een stap een "afdeling" die ook in de app bestaat, dan komt die taak in díe afdeling; anders in de afdeling die je hierboven kiest.</p>
+        </div>
+        <div>
+          <label for="ip-json" class="block text-xs font-bold text-slate-700 mb-1">JSON-plan</label>
+          <textarea id="ip-json" rows="10" spellcheck="false" placeholder='{ "projectTitel": "...", "hoofdfasen": [ { "faseNaam": "...", "stappen": [ ... ] } ] }' class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"></textarea>
+        </div>
+        <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 min-h-[36px] cursor-pointer">
+          <input id="ip-strict" type="checkbox" class="w-5 h-5 accent-[#3B4622]" />
+          Strikte controle: verantwoordelijke, afhankelijkheid en klaar-criterium zijn verplicht
+        </label>
+        <details class="text-xs text-slate-600">
+          <summary class="cursor-pointer min-h-[36px] flex items-center font-bold text-slate-700">Verwacht formaat</summary>
+<pre class="mt-1 bg-slate-50 border border-slate-200 rounded-xl p-3 overflow-x-auto text-[11px]">{
+  "projectTitel": "tekst",
+  "huidigeFunctie": "tekst",
+  "nieuweFunctie": "tekst",
+  "hoofdfasen": [
+    { "faseNaam": "Fase 0: Voorbereiding",
+      "stappen": [
+        { "actie": "tekst",
+          "verantwoordelijke": "tekst",
+          "afhankelijkheid": "tekst",
+          "klaarCriterium": "tekst",
+          "afdeling": "tekst",
+          "geschatteDagen": 1 }
+      ] }
+  ]
+}</pre>
+        </details>
+        <div id="ip-error" role="alert" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 whitespace-pre-line"></div>
+        <div id="ip-preview" role="status" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-950 space-y-1"></div>
+        <div id="ip-history" class="space-y-1.5"></div>
+      </div>
+      <div class="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
+        <button type="button" onclick="closeModal('import-plan-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
+        <button type="button" id="ip-check-btn" onclick="previewImportPlan()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-bold">Controleer plan</button>
+        <button type="button" id="ip-import-btn" onclick="importPlanFromJson()" class="px-5 py-2 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Importeer plan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="edit-step-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <h3 class="font-extrabold text-lg text-slate-900">✏️ Projectstap bewerken</h3>
+      <input id="es-id" type="hidden" />
+      <div class="space-y-3">
+        <div>
+          <label for="es-phase" class="block text-xs font-bold text-slate-700 mb-1">Fase</label>
+          <select id="es-phase" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            <option value="Fase 0: Voorbereiding, Offerte & Sloop">Fase 0: Voorbereiding, Offerte & Sloop</option>
+            <option value="Fase 1: Constructie & Ondergrond">Fase 1: Constructie & Ondergrond</option>
+            <option value="Fase 2: Installaties & Droogtijden">Fase 2: Installaties & Droogtijden</option>
+            <option value="Fase 3: Opbouw & Afwerking">Fase 3: Opbouw & Afwerking</option>
+            <option value="Fase 4: Oplevering & Controle">Fase 4: Oplevering & Controle</option>
+          </select>
+        </div>
+        <div>
+          <label for="es-title" class="block text-xs font-bold text-slate-700 mb-1">Werkzaamheden</label>
+          <input id="es-title" type="text" maxlength="160" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="es-date" class="block text-xs font-bold text-slate-700 mb-1">Datum</label>
+            <input id="es-date" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+          <div>
+            <label for="es-assignee" class="block text-xs font-bold text-slate-700 mb-1">Uitvoerende</label>
+            <input id="es-assignee" type="text" maxlength="60" list="es-assignee-list" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <datalist id="es-assignee-list"></datalist>
+          </div>
+        </div>
+        <div>
+          <label for="es-plandept" class="block text-xs font-bold text-slate-700 mb-1">Afdeling of vakgebied van deze stap</label>
+          <input id="es-plandept" type="text" maxlength="60" list="es-plandept-list" placeholder="Bijv. Yoga Studio, Bouw of Techniek" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <datalist id="es-plandept-list"></datalist>
+          <p class="text-[11px] text-slate-500 mt-1">Is dit een afdeling uit de app, dan gaat een open gekoppelde taak mee naar die afdeling.</p>
+        </div>
+        <div>
+          <label for="es-note" class="block text-xs font-bold text-slate-700 mb-1">Vaktechnisch aandachtspunt</label>
+          <input id="es-note" type="text" maxlength="300" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </div>
+        <div>
+          <label for="es-dep" class="block text-xs font-bold text-slate-700 mb-1">Afhankelijk van</label>
+          <input id="es-dep" type="text" maxlength="300" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </div>
+        <div>
+          <label for="es-crit" class="block text-xs font-bold text-slate-700 mb-1">Klaar-criterium</label>
+          <input id="es-crit" type="text" maxlength="400" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('edit-step-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
+        <button type="button" onclick="saveEditedStep()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Opslaan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ROLLEN UIT HET PLAN KOPPELEN AAN TEAMLEDEN -->
+  <div id="assign-roles-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[92vh] flex flex-col">
+      <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">👥 Verantwoordelijken koppelen</h3>
+        <button type="button" onclick="closeModal('assign-roles-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="px-5 py-4 space-y-3 overflow-y-auto">
+        <p class="text-xs text-slate-600">Koppel een rol uit het plan (bijv. Projectleider) aan iemand uit je team. Alle stappen met die rol krijgen die persoon, en open gekoppelde taken gaan mee. Externe partijen (bijv. Dakdekker) laat je op "niet koppelen" staan.</p>
+        <div id="ar-list" class="space-y-2"></div>
+      </div>
+      <div class="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
+        <button type="button" onclick="closeModal('assign-roles-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
+        <button type="button" id="ar-save-btn" onclick="saveAssignRoles()" class="px-5 py-2 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Koppelen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="add-step-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4">
       <h3 class="font-extrabold text-lg text-slate-900">+ Verbouwingsstap Toevoegen</h3>
@@ -1532,6 +1710,14 @@
           <label for="et-notes" class="block text-xs font-bold text-slate-700 mb-1">Notitie</label>
           <textarea id="et-notes" rows="5" maxlength="800" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
         </div>
+        <div>
+          <label for="et-repeat" class="block text-xs font-bold text-slate-700 mb-1">🔁 Herhalen</label>
+          <select id="et-repeat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            <option value="">Niet herhalen</option>
+            <option value="weekly">Wekelijks</option>
+            <option value="monthly">Maandelijks</option>
+          </select>
+        </div>
       </div>
       <div class="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
         <button type="button" onclick="closeModal('edit-task-modal')" class="min-h-[44px] px-4 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
@@ -1571,7 +1757,8 @@
   <!-- MODAL: TEAMLID TOEVOEGEN -->
   <div id="add-member-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-      <h3 class="font-extrabold text-lg text-slate-900">+ Teamlid Toevoegen</h3>
+      <h3 id="tm-modal-title" class="font-extrabold text-lg text-slate-900">+ Teamlid Toevoegen</h3>
+      <input id="tm-id" type="hidden" />
       <div class="space-y-3">
         <input id="tm-name" type="text" placeholder="Naam" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
         <input id="tm-role" type="text" placeholder="Rol / Specialisatie" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
@@ -1583,7 +1770,7 @@
       </div>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('add-member-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
-        <button onclick="saveNewMember()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Opslaan</button>
+        <button type="button" id="tm-save-btn" onclick="saveNewMember()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Opslaan</button>
       </div>
     </div>
   </div>
@@ -2059,10 +2246,13 @@
     // Koppelingen project-stap <-> taak: verwijs nooit naar iets dat niet meer bestaat
     function repairLinks(s) {
       const taskIds = new Set(s.tasks.map(t => t.id));
+      const memberIds = new Set((s.team || []).map(m => m.id));
       const stepKeys = new Set();
       s.projects.forEach(p => (p.steps || []).forEach(st => {
         stepKeys.add(p.id + '|' + st.id);
         if (st.taskId && !taskIds.has(st.taskId)) delete st.taskId;
+        // Koppeling aan een teamlid dat niet meer bestaat: de naam blijft staan, de koppeling vervalt
+        if (st.memberId && !memberIds.has(st.memberId)) delete st.memberId;
       }));
       s.tasks.forEach(t => {
         if ((t.projectId || t.stepId) && !stepKeys.has(t.projectId + '|' + t.stepId)) { delete t.projectId; delete t.stepId; }
@@ -2072,6 +2262,11 @@
     // Rooster: { shifts: { 'YYYY-MM-DD': { <teamlid-id>: <dienst-id> } } } met opschoning van rommel
     function normalizeRoster(r) {
       const out = { shifts: {} };
+      if (r && r.notes && typeof r.notes === 'object') {
+        const notes = {};
+        Object.keys(r.notes).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && typeof r.notes[d] === 'string' && r.notes[d].trim()) notes[d] = r.notes[d].trim().slice(0, 200); });
+        if (Object.keys(notes).length) out.notes = notes;
+      }
       const src = r && typeof r === 'object' && r.shifts && typeof r.shifts === 'object' ? r.shifts : {};
       const validIds = SHIFT_TYPES.map(x => x.id);
       Object.keys(src).forEach(day => {
@@ -2193,6 +2388,7 @@
       if (id === 'new-task-modal') pendingTaskEquipmentId = '';
       if (id === 'complete-task-modal') { completingTaskId = null; pendingMaterialUsages = []; }
       if (id === 'bp-text-modal') bpTextPos = null;
+      if (id === 'fault-modal') pendingFaultEquipmentId = '';
     }
     function closeModal(id) {
       document.getElementById(id).classList.add('hidden');
@@ -2388,6 +2584,7 @@
             <div class="flex-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-sm ${t.done ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(t.title)}</span>
+                ${t.repeat ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200" title="Herhalende taak">🔁 ${t.repeat === 'monthly' ? 'maandelijks' : 'wekelijks'}</span>` : ''}
                 ${t.removedEquipment ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300" title="Dit apparaat is uit de lijst verwijderd">🗑️ apparaat verwijderd: ${esc(t.removedEquipment)}</span>` : ''}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${esc(t.dept)}</span>
                 ${taskProjectBadge(t)}
@@ -2416,6 +2613,40 @@
       `;
     }
 
+    // ----- Herhalende taken -----
+    function addMonthsIso(iso, n) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      if (!m) return '';
+      const total = (+m[1]) * 12 + (+m[2] - 1) + n;
+      const y = Math.floor(total / 12), mo = total % 12;
+      const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+      return `${y}-${String(mo + 1).padStart(2, '0')}-${String(Math.min(+m[3], last)).padStart(2, '0')}`;
+    }
+    function nextRepeatDate(t) {
+      const today = getLocalTodayIso();
+      const base = /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : today;
+      let next = t.repeat === 'monthly' ? addMonthsIso(base, 1) : addDaysIso(base, 7);
+      // Was de taak te laat? Dan niet in het verleden inplannen
+      for (let k = 2; next < today && k < 600; k++) next = t.repeat === 'monthly' ? addMonthsIso(base, k) : addDaysIso(next, 7);
+      return next;
+    }
+    function spawnRecurringTask(task) {
+      if (!['weekly', 'monthly'].includes(task.repeat)) return '';
+      const existing = task.spawnedId && appState.tasks.find(x => x.id === task.spawnedId && !x.done);
+      if (existing) return '';
+      const next = nextRepeatDate(task);
+      const copy = {
+        id: 't-' + Date.now() + '-r' + Math.random().toString(36).slice(2, 5),
+        title: task.title, dept: task.dept, priority: task.priority, assignee: task.assignee,
+        date: next, notes: task.notes || '', done: false, completionLog: null, repeat: task.repeat,
+        ...(task.series ? { series: { ...task.series } } : {}),
+        ...(task.equipmentId && appState.equipment.some(e => e.id === task.equipmentId) ? { equipmentId: task.equipmentId } : {})
+      };
+      appState.tasks.unshift(copy);
+      task.spawnedId = copy.id;
+      return `🔁 Volgende taak ingepland op ${fmtNlDate(next)}.`;
+    }
+
     function openEditTaskModal(id) {
       const t = appState.tasks.find(x => x.id === id);
       if (!t || t.done) return;
@@ -2425,8 +2656,9 @@
       document.getElementById('et-priority').value = urgencyOf(t.priority).value;
       const names = appState.departments.map(d => d.name);
       if (!names.includes(t.dept)) names.push(t.dept);
-      document.getElementById('et-dept').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      document.getElementById('et-dept').innerHTML = deptOptionsHtml('') + (appState.departments.some(d => d.name === t.dept) ? '' : `<option value="${esc(t.dept)}">${esc(t.dept)}</option>`);
       document.getElementById('et-dept').value = t.dept;
+      document.getElementById('et-repeat').value = ['weekly', 'monthly'].includes(t.repeat) ? t.repeat : '';
       document.getElementById('edit-task-modal').classList.remove('hidden');
       setTimeout(() => document.getElementById('et-title').focus(), 50);
     }
@@ -2440,6 +2672,8 @@
       t.priority = urgencyOf(document.getElementById('et-priority').value).value;
       const dept = document.getElementById('et-dept').value;
       if (dept) t.dept = dept;
+      const rep = document.getElementById('et-repeat').value;
+      if (['weekly', 'monthly'].includes(rep)) t.repeat = rep; else delete t.repeat;
       if (t.projectId && t.stepId) {
         const pr = appState.projects.find(x => x.id === t.projectId);
         const st = pr && pr.steps.find(x => x.id === t.stepId);
@@ -2455,6 +2689,7 @@
       document.getElementById('task-search').value = '';
       document.getElementById('task-urgency-filter').value = 'all';
       document.getElementById('task-status-filter').value = 'all';
+      document.getElementById('task-when-filter').value = 'all';
       renderTasks();
     }
 
@@ -2475,8 +2710,15 @@
       const search = (document.getElementById('task-search').value || '').toLowerCase();
       const statusFilter = document.getElementById('task-status-filter').value;
 
+      const whenFilter = (document.getElementById('task-when-filter') || {}).value || 'all';
+      const todayIso = getLocalTodayIso();
+      const weekStart = mondayOfIso(todayIso), weekEnd = addDaysIso(weekStart, 6);
+      const hasDate = t => /^\d{4}-\d{2}-\d{2}$/.test(t.date || '');
       const deptTasks = appState.tasks.filter(t => {
         if (selectedDeptFilter !== 'ALL' && t.dept !== selectedDeptFilter) return false;
+        if (whenFilter === 'today' && !(hasDate(t) && t.date === todayIso)) return false;
+        if (whenFilter === 'week' && !(hasDate(t) && t.date >= weekStart && t.date <= weekEnd)) return false;
+        if (whenFilter === 'overdue' && !(!t.done && hasDate(t) && t.date < todayIso)) return false;
         if (search) {
           const matText = (t.completionLog && Array.isArray(t.completionLog.materials))
             ? t.completionLog.materials.map(m => m.name).join(' ')
@@ -2495,7 +2737,7 @@
       const doneTasks = deptTasks.filter(t => t.done && (urgencyFilter === 'all' || urgencyOf(t.priority).value === urgencyFilter));
 
       // Lege staat: filters of zoekopdracht geven niets terug, met een uitweg
-      const filtersActive = !!search || urgencyFilter !== 'all' || statusFilter !== 'all';
+      const filtersActive = !!search || urgencyFilter !== 'all' || statusFilter !== 'all' || whenFilter !== 'all';
       const visibleCount = statusFilter === 'open' ? openTasks.length : statusFilter === 'done' ? doneTasks.length : openTasks.length + doneTasks.length;
       if (filtersActive && visibleCount === 0) {
         const parts = [];
@@ -2553,6 +2795,7 @@
         const warn = reopenStockWarning(t);
         if (!confirm(`Taak "${t.title}" heropenen?${warn}`)) { if (checkboxEl) checkboxEl.checked = true; return; }
         t.done = false;
+        t.completionLog = null; // consistent met toggleProjectStep; de verbruikshistorie blijft bewaard
         syncStepFromTask(t, ['done']);
         saveAppState();
         renderDepartmentFilters();
@@ -2827,9 +3070,11 @@
 
       const todayStr = getLocalTodayIso();
       let serInfo = '';
+      let partialSplit = false;
       if (serRange) {
         const sr = task.series;
         const wasPartial = serRange.from > sr.from || serRange.to < sr.to;
+        partialSplit = wasPartial;
         const groupKey = sr.key;
         task = splitSeriesTask(task, serRange.from, serRange.to);
         if (document.getElementById('ct-ser-maint').checked) {
@@ -2864,6 +3109,9 @@
 
       syncStepFromTask(task, ['done']);
       maybeRestoreAfterTask(task);
+      // Bij een deel-afronding van een reeks blijft de rest open en herhaalt pas als die klaar is
+      const repeatInfo = partialSplit ? '' : spawnRecurringTask(task);
+      if (repeatInfo) serInfo = (serInfo ? serInfo + ' ' : ' ') + repeatInfo;
       completingTaskId = null;
       pendingMaterialUsages = [];
       closeModal('complete-task-modal');
@@ -3132,6 +3380,7 @@
       }
       document.getElementById('nt-date').value = getLocalTodayIso();
       fillTaskSeriesSelect('');
+      document.getElementById('nt-repeat').value = '';
       document.getElementById('new-task-modal').classList.remove('hidden');
     }
 
@@ -3156,6 +3405,7 @@
         notes: document.getElementById('nt-notes').value.trim(),
         done: false,
         completionLog: null,
+        ...(['weekly', 'monthly'].includes(document.getElementById('nt-repeat').value) ? { repeat: document.getElementById('nt-repeat').value } : {}),
         ...(pendingTaskEquipmentId ? { equipmentId: pendingTaskEquipmentId } : {})
       });
       pendingTaskEquipmentId = '';
@@ -3349,7 +3599,7 @@
       document.getElementById('detail-risk-count').textContent = (p.risks || []).length;
 
       updateMediaUsage();
-      const phases = [...new Set(p.steps.map(s => s.phase))];
+      const phases = [...new Set(p.steps.map(s => s.phase))].sort((a, b) => ((/^Fase (\d+)/.exec(a) || [0, 99])[1] - (/^Fase (\d+)/.exec(b) || [0, 99])[1]));
       const planContainer = document.getElementById('project-subview-planning');
       const openNoTask = p.steps.filter(st => !st.done && !(st.taskId && appState.tasks.some(t => t.id === st.taskId))).length;
       const deptBar = `
@@ -3360,6 +3610,8 @@
             ${deptOptionsHtml(guessDeptForProject(p))}
           </select>
           <button type="button" onclick="createTasksForOpenSteps(${jsArg(p.id)})" ${openNoTask ? '' : 'disabled'} class="min-h-[44px] px-3.5 rounded-xl ${openNoTask ? 'bg-purple-600 hover:bg-purple-700 text-white' : 'bg-slate-100 text-slate-400'} text-xs font-bold">📌 Maak taken van open stappen (${openNoTask})</button>
+          ${p.steps.length ? `<button type="button" onclick="openAssignRolesModal(${jsArg(p.id)})" class="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-purple-100 border border-purple-200 text-purple-900 text-xs font-bold">👥 Verantwoordelijken koppelen${unlinkedCount(p) ? ` (${unlinkedCount(p)} extern)` : ''}</button>` : ''}
+          <p class="w-full text-[11px] text-purple-900">Heeft een stap een afdeling uit de app (🏷️), dan komt de taak in díe afdeling; anders in de afdeling hierboven.</p>
         </div>`;
       const lessonsBox = projectLessonsHtml(p);
       if (!p.steps.length) {
@@ -3378,11 +3630,17 @@
                     <div>
                       <div class="font-bold text-sm ${s.done ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(s.title)}</div>
                       ${s.note ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 mt-1">💡 ${esc(s.note)}</p>` : ''}
-                      <div class="text-[11px] text-slate-400 mt-1">👤 ${esc(s.assignee)} • 📅 ${esc(s.date)}</div>
+                      <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${stepAssigneeHtml(s)} <span>• 📅 ${esc(s.date)}</span>${s.planDept ? ` <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-bold">🏷️ ${esc(s.planDept)}</span>` : ''}</div>
+                      ${stepInfoHtml(s)}
                       ${stepTaskHtml(p, s)}
                     </div>
                   </div>
-                  <button onclick="deleteProjectStep(${jsArg(p.id)}, ${jsArg(s.id)})" class="text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+                  <div class="flex items-center gap-0.5 shrink-0">
+                    <button type="button" onclick="moveProjectStep(${jsArg(p.id)}, ${jsArg(s.id)}, -1)" ${phaseSteps[0] === s ? 'disabled' : ''} aria-label="Stap omhoog" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-slate-900 text-xs font-bold disabled:opacity-30">↑</button>
+                    <button type="button" onclick="moveProjectStep(${jsArg(p.id)}, ${jsArg(s.id)}, 1)" ${phaseSteps[phaseSteps.length - 1] === s ? 'disabled' : ''} aria-label="Stap omlaag" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-slate-900 text-xs font-bold disabled:opacity-30">↓</button>
+                    <button type="button" onclick="openEditStepModal(${jsArg(p.id)}, ${jsArg(s.id)})" aria-label="Stap bewerken" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-emerald-700 text-xs font-bold">✏️</button>
+                    <button type="button" onclick="deleteProjectStep(${jsArg(p.id)}, ${jsArg(s.id)})" aria-label="Stap verwijderen" class="min-w-[36px] min-h-[36px] text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+                  </div>
                 </div>
               `).join('')}
             </div>
@@ -3458,6 +3716,565 @@
         saveAppState();
         renderAll();
       }
+    }
+
+    // ==================== AFDELING PER STAP & VERANTWOORDELIJKE ↔ TEAM ====================
+    // Geeft de exacte afdelingsnaam uit de app terug als de tekst daarmee overeenkomt, anders ''
+    function matchDeptName(name) {
+      const n = String(name || '').trim().toLowerCase();
+      if (!n) return '';
+      const d = appState.departments.find(x => String(x.name).toLowerCase() === n);
+      return d ? d.name : '';
+    }
+    // Afdeling voor de taak van een stap: eerst de afdeling van de stap zelf, anders de terugvaloptie
+    function stepTaskDept(step, fallback) {
+      return matchDeptName(step && step.planDept) || fallback || '';
+    }
+    function teamMemberById(id) { return id ? appState.team.find(m => m.id === id) || null : null; }
+    function teamMemberByName(name) {
+      const n = String(name || '').trim().toLowerCase();
+      return n ? appState.team.find(m => String(m.name || '').trim().toLowerCase() === n) || null : null;
+    }
+    // Teamlid van een stap: via de vaste koppeling, of anders via een naam die precies overeenkomt
+    function stepMember(st) { return teamMemberById(st.memberId) || teamMemberByName(st.assignee); }
+    // Zet of wist de koppeling op basis van de huidige naam
+    function linkStepAssignee(st) {
+      const m = teamMemberByName(st.assignee);
+      if (m) st.memberId = m.id; else { delete st.memberId; delete st.role; }
+    }
+    function stepAssigneeHtml(s) {
+      const m = stepMember(s);
+      if (m) return `<span>👤 <span class="font-bold text-slate-600">${esc(m.name)}</span>${s.role ? ` (${esc(s.role)})` : ''}</span> <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">team</span>`;
+      return `<span>👤 ${esc(s.assignee)}</span> <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 font-bold">extern</span>`;
+    }
+    // Label waarop stappen gegroepeerd worden bij het koppelen: de oorspronkelijke rol, anders de naam
+    function stepRoleKey(s) { return String(s.role || s.assignee || '').trim(); }
+    function unlinkedCount(p) {
+      return new Set(p.steps.filter(s => !s.done && !stepMember(s)).map(stepRoleKey).filter(Boolean)).size;
+    }
+
+    let assignRolesState = null; // { projId, groups: [{ key, ids }] }
+    function openAssignRolesModal(projId) {
+      const p = appState.projects.find(x => x.id === projId);
+      if (!p) return;
+      const map = new Map();
+      p.steps.forEach(s => {
+        const key = stepRoleKey(s);
+        if (!key) return;
+        const g = map.get(key.toLowerCase()) || { key, ids: [], open: 0 };
+        g.ids.push(s.id);
+        if (!s.done) g.open++;
+        map.set(key.toLowerCase(), g);
+      });
+      const groups = [...map.values()].sort((a, b) => b.open - a.open || a.key.localeCompare(b.key, 'nl'));
+      assignRolesState = { projId, groups };
+      const box = document.getElementById('ar-list');
+      if (!appState.team.length) {
+        box.innerHTML = '<p class="text-xs text-slate-500">Er staan nog geen teamleden in de app. Voeg ze eerst toe bij Team.</p>';
+      } else {
+        box.innerHTML = groups.map((g, i) => {
+          const steps = p.steps.filter(s => g.ids.includes(s.id));
+          const linked = steps.map(stepMember);
+          const same = linked.every(m => m && linked[0] && m.id === linked[0].id) ? linked[0] : null;
+          return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            <div class="min-w-0 text-xs"><div class="font-bold text-slate-900 break-words">${esc(g.key)}</div><div class="text-slate-500">${g.ids.length} ${g.ids.length === 1 ? 'stap' : 'stappen'}${g.open !== g.ids.length ? `, ${g.open} open` : ''}</div></div>
+            <select id="ar-sel-${i}" aria-label="${esc('Teamlid voor ' + g.key)}" class="min-h-[40px] max-w-[60%] px-2.5 rounded-xl border border-slate-300 text-xs bg-white">
+              <option value="">— niet koppelen (extern) —</option>
+              ${appState.team.map(m => `<option value="${esc(m.id)}" ${same && same.id === m.id ? 'selected' : ''}>${esc(m.name)}${m.role ? ' • ' + esc(m.role) : ''}</option>`).join('')}
+            </select>
+          </div>`;
+        }).join('') || '<p class="text-xs text-slate-500">Dit project heeft nog geen stappen met een verantwoordelijke.</p>';
+      }
+      document.getElementById('ar-save-btn').disabled = !appState.team.length || !groups.length;
+      document.getElementById('assign-roles-modal').classList.remove('hidden');
+    }
+    function saveAssignRoles() {
+      const st8 = assignRolesState;
+      const p = st8 && appState.projects.find(x => x.id === st8.projId);
+      if (!p) { closeModal('assign-roles-modal'); return; }
+      let changed = 0;
+      st8.groups.forEach((g, i) => {
+        const sel = document.getElementById(`ar-sel-${i}`);
+        if (!sel) return;
+        const m = teamMemberById(sel.value);
+        p.steps.filter(s => g.ids.includes(s.id)).forEach(s => {
+          const before = s.assignee;
+          if (m) {
+            if (!s.role && String(s.assignee || '').trim().toLowerCase() !== String(m.name).trim().toLowerCase()) s.role = String(s.assignee || '').slice(0, 60);
+            s.assignee = String(m.name).slice(0, 60);
+            s.memberId = m.id;
+          } else if (s.role) {
+            // Koppeling losmaken: de oorspronkelijke rol komt terug
+            s.assignee = s.role;
+            delete s.role; delete s.memberId;
+          } else {
+            return; // stond niet gekoppeld via een rol: niets wijzigen
+          }
+          if (s.assignee !== before) {
+            changed++;
+            appState.tasks.forEach(t => { if (!t.done && t.projectId === p.id && (t.stepId === s.id || s.taskId === t.id)) t.assignee = s.assignee; });
+          }
+        });
+      });
+      closeModal('assign-roles-modal');
+      assignRolesState = null;
+      saveAppState();
+      renderAll();
+      showToast(changed ? `${changed} ${changed === 1 ? 'stap' : 'stappen'} gekoppeld ✓` : 'Niets gewijzigd.');
+    }
+    // Naam van een teamlid gewijzigd: gekoppelde stappen en hun open taken gaan mee
+    function propagateMemberRename(member, oldName) {
+      if (!member || oldName === member.name) return;
+      appState.projects.forEach(p => p.steps.forEach(s => {
+        const byName = !s.memberId && String(s.assignee || '').trim().toLowerCase() === String(oldName || '').trim().toLowerCase();
+        if (s.memberId !== member.id && !byName) return;
+        s.memberId = member.id;
+        s.assignee = String(member.name).slice(0, 60);
+        appState.tasks.forEach(t => { if (!t.done && t.projectId === p.id && (t.stepId === s.id || s.taskId === t.id)) t.assignee = s.assignee; });
+      }));
+    }
+
+    // ==================== PLAN EXPORTEREN ALS JSON ====================
+    // Zelfde formaat als de importer, zodat je het plan kunt bewaren, delen of in een ander project hergebruiken
+    function buildPlanExport(p) {
+      const order = ph => Number((/^Fase (\d+)/.exec(ph) || [0, 99])[1]);
+      const phases = [...new Set(p.steps.map(s => s.phase))].sort((a, b) => order(a) - order(b));
+      const desc = String(p.description || '');
+      const arrow = desc.indexOf(' → ');
+      return {
+        projectTitel: String(p.title || '').slice(0, 120),
+        huidigeFunctie: arrow > 0 ? desc.slice(0, arrow).slice(0, 160) : '',
+        nieuweFunctie: (arrow > 0 ? desc.slice(arrow + 3) : desc).slice(0, 160),
+        hoofdfasen: phases.map(ph => ({
+          faseNaam: ph,
+          stappen: p.steps.filter(s => s.phase === ph).map(s => ({
+            actie: String(s.title || '').slice(0, 160),
+            verantwoordelijke: String(s.role || s.assignee || '').slice(0, 60),
+            afhankelijkheid: String(s.dependency || 'Geen').slice(0, 300),
+            klaarCriterium: String(s.criterion || '').slice(0, 400),
+            afdeling: String(s.planDept || '').slice(0, 60),
+            geschatteDagen: Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1))
+          }))
+        }))
+      };
+    }
+    function exportProjectPlanJson(projId) {
+      const p = appState.projects.find(x => x.id === projId);
+      if (!p) return;
+      if (!p.steps.length) { showToast('Dit project heeft nog geen stappen om te exporteren.'); return; }
+      const data = buildPlanExport(p);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = String(p.title || 'plan').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'plan';
+      a.download = `TREE11-plan-${slug}-${getLocalTodayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`⬇️ Plan geëxporteerd (${p.steps.length} stappen). Opnieuw importeren vult alleen aan.`);
+    }
+
+    // ==================== JSON-STAPPENPLAN IMPORTEREN ====================
+    function stepInfoHtml(st) {
+      const rows = [];
+      if (st.dependency && !/^geen\.?$/i.test(st.dependency)) rows.push('⛓️ Afhankelijk van: ' + esc(st.dependency));
+      if (st.criterion) rows.push('✅ Klaar als: ' + esc(st.criterion));
+      return rows.length ? `<div class="text-[11px] text-slate-600 mt-1 space-y-0.5">${rows.map(r => `<div>${r}</div>`).join('')}</div>` : '';
+    }
+
+    function openImportPlanModal() {
+      const sel = document.getElementById('ip-target');
+      sel.innerHTML = '<option value="__new">➕ Nieuw project</option>' + appState.projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+      sel.onchange = () => { updateImportPlanForm(); hideImportPreview(); };
+      document.getElementById('ip-json').value = '';
+      document.getElementById('ip-json').oninput = hideImportPreview;
+      document.getElementById('ip-title').value = '';
+      document.getElementById('ip-brief').value = '';
+      document.getElementById('ip-prompt-out').classList.add('hidden');
+      document.getElementById('ip-start').value = getLocalTodayIso();
+      document.getElementById('ip-strict').checked = false;
+      document.getElementById('ip-error').classList.add('hidden');
+      hideImportPreview();
+      const dsel = document.getElementById('ip-dept');
+      dsel.innerHTML = deptOptionsHtml('', '— kies afdeling —');
+      if (selectedDeptFilter !== 'ALL' && appState.departments.some(d => d.name === selectedDeptFilter)) dsel.value = selectedDeptFilter;
+      document.getElementById('ip-make-tasks').checked = true;
+      dsel.disabled = false;
+      updateImportPlanForm();
+      renderImportHistory();
+      document.getElementById('import-plan-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('ip-json').focus(), 50);
+    }
+    function updateImportPlanForm() {
+      const target = document.getElementById('ip-target').value;
+      document.getElementById('ip-title-wrap').classList.toggle('hidden', target !== '__new');
+      const p = appState.projects.find(x => x.id === target);
+      const g = p ? guessDeptForProject(p) : '';
+      if (g && !document.getElementById('ip-dept').value) document.getElementById('ip-dept').value = g;
+    }
+    function showImportError(msg) {
+      hideImportPreview();
+      const el = document.getElementById('ip-error');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+    function hideImportPreview() { const b = document.getElementById('ip-preview'); if (b) b.classList.add('hidden'); }
+
+    // ----- Opdracht voor de AI: formaat + jouw afdelingen, team en leerpunten, zonder iets te versturen -----
+    function buildAiPrompt(brief) {
+      const depts = appState.departments.map(d => d.name).join(', ') || 'Algemeen';
+      const team = appState.team.map(m => m.name).filter(Boolean).join(', ');
+      const lessons = appState.lessons.slice(0, 60).map(l => `- ${String(l.title).slice(0, 90)}: ${String(l.rule).slice(0, 140)}`).join('\n');
+      return [
+        'Je bent een senior bouwkundig projectleider. Vertaal het onderstaande verbouwplan naar een uitvoerbaar stappenplan voor mijn onderhoud- en verbouwapp.',
+        '',
+        `Verbouwing: ${String(brief || '').trim() || '(beschrijf hier de verbouwing)'}`,
+        `Vandaag is het ${fmtNlDate(getLocalTodayIso())}.`,
+        '',
+        'Lever je antwoord in twee delen:',
+        '1. Een kort overzicht van de belangrijkste bouw-, vergunnings-, akoestiek- en installatie-aandachtspunten.',
+        '2. Een geldig JSON-codeblok (```json) met exact deze structuur:',
+        '{',
+        '  "projectTitel": "tekst",',
+        '  "huidigeFunctie": "tekst",',
+        '  "nieuweFunctie": "tekst",',
+        '  "hoofdfasen": [',
+        '    { "faseNaam": "Fase 0: Voorbereiding & Vergunningen",',
+        '      "stappen": [',
+        '        { "actie": "tekst", "verantwoordelijke": "tekst", "afhankelijkheid": "tekst",',
+        '          "klaarCriterium": "tekst", "afdeling": "tekst", "geschatteDagen": 1 }',
+        '      ] }',
+        '  ]',
+        '}',
+        '',
+        'Regels:',
+        '- Nummer de fases als "Fase 0: …", "Fase 1: …" in logische volgorde (voorbereiding en vergunningen, sloop, constructie en bouwkundig, installaties en akoestiek, afwerking en oplevering).',
+        '- Vul bij elke stap alle velden concreet in. Zet bij afhankelijkheid "Geen" als er niets aan voorafgaat.',
+        '- "geschatteDagen" is een geheel getal in werkdagen (1 tot 60).',
+        `- Gebruik bij "afdeling" een van deze namen: ${depts}.`,
+        team ? `- Gebruik bij "verantwoordelijke" bij voorkeur een van deze namen of een rol (bijv. Aannemer, Constructeur): ${team}.` : '- Gebruik bij "verantwoordelijke" een persoon of rol (bijv. Aannemer, Constructeur).',
+        '- Geldige JSON: geen komma achter het laatste item, geen opmerkingen, alleen dubbele aanhalingstekens.',
+        lessons ? '\nNeem de volgende eigen leerpunten uit eerdere projecten mee als controlestappen op de juiste plek in het plan:\n' + lessons : ''
+      ].join('\n').trim();
+    }
+    function copyAiPrompt() {
+      const text = buildAiPrompt(document.getElementById('ip-brief').value);
+      const out = document.getElementById('ip-prompt-out');
+      out.value = text;
+      out.classList.remove('hidden');
+      const done = () => showToast('📋 Opdracht gekopieerd. Plak hem bij Claude.');
+      const fallback = () => { out.focus(); out.select(); try { document.execCommand('copy') ? done() : showToast('Selecteer de tekst hieronder en kopieer hem zelf.'); } catch (e) { showToast('Selecteer de tekst hieronder en kopieer hem zelf.'); } };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    }
+
+    // ----- JSON lezen en controleren -----
+    // Geeft { plan, warnings } of { errors } terug. Gooit nooit een uitzondering naar buiten.
+    function parsePlanJson(raw, strict) {
+      let text = String(raw || '').replace(/^﻿/, '').trim();
+      if (!text) return { errors: ['Plak eerst een JSON-plan in het tekstveld.'] };
+      const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+      if (fence) text = fence[1].trim();
+      else if (text[0] !== '{') { const a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a >= 0 && b > a) text = text.slice(a, b + 1); }
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        let where = '';
+        const m = /position (\d+)/.exec(e.message || '');
+        // Niet elke browser noemt de positie: zoek dan naar de meest voorkomende fout, een komma te veel
+        const tc = m ? null : /,\s*[}\]]/.exec(text);
+        const pos = m ? +m[1] : (tc ? tc.index : -1);
+        if (pos >= 0) { const before = text.slice(0, pos).split('\n'); where = ` (regel ${before.length}, teken ${before[before.length - 1].length + 1})`; }
+        return { errors: [`Dit is geen geldige JSON${where}.`, 'Let op: geen komma achter het laatste item, geen opmerkingen, en alleen dubbele aanhalingstekens ("). Meld dit aan de AI en vraag om geldige JSON.', `Technisch: ${String(e.message || e).slice(0, 160)}`] };
+      }
+      const errors = [];
+      const clean = (v, n) => (typeof v === 'string' || typeof v === 'number') ? String(v).trim().slice(0, n) : '';
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return { errors: ['De JSON moet een object zijn met "hoofdfasen".'] };
+      if (strict && !clean(data.projectTitel, 120)) errors.push('Strikte controle: "projectTitel" ontbreekt.');
+      if (!Array.isArray(data.hoofdfasen) || !data.hoofdfasen.length) return { errors: ['"hoofdfasen" ontbreekt of is leeg. Verwacht: een lijst met fases, elk met "faseNaam" en "stappen".'] };
+      if (data.hoofdfasen.length > 30) return { errors: ['Het plan heeft meer dan 30 fases. Splits het plan op.'] };
+      const phases = [];
+      let total = 0, missing = 0;
+      data.hoofdfasen.forEach((f, fi) => {
+        const at = `hoofdfasen[${fi}]`;
+        if (!f || typeof f !== 'object') { errors.push(`${at} is geen object.`); return; }
+        const name = clean(f.faseNaam, 120);
+        if (!name) errors.push(`${at}: "faseNaam" ontbreekt.`);
+        if (!Array.isArray(f.stappen)) { errors.push(`${at} ("${name || '?'}"): "stappen" ontbreekt of is geen lijst.`); return; }
+        const steps = [];
+        f.stappen.forEach((st, si) => {
+          const sat = `${at}.stappen[${si}]`;
+          if (!st || typeof st !== 'object') { errors.push(`${sat} is geen object.`); return; }
+          const actie = clean(st.actie, 160);
+          if (!actie) { errors.push(`${sat}: "actie" ontbreekt.`); return; }
+          const rec = { title: actie, assignee: clean(st.verantwoordelijke, 60), dependency: clean(st.afhankelijkheid, 300), criterion: clean(st.klaarCriterium, 400), dept: clean(st.afdeling, 60), days: Math.min(60, Math.max(1, Math.round(Number(st.geschatteDagen)) || 1)) };
+          const lack = [['verantwoordelijke', rec.assignee], ['afhankelijkheid', rec.dependency], ['klaarCriterium', rec.criterion]].filter(x => !x[1]).map(x => x[0]);
+          if (lack.length) {
+            missing++;
+            if (strict) errors.push(`Strikte controle, fase "${name || fi + 1}", stap ${si + 1} ("${actie.slice(0, 50)}"): ${lack.join(', ')} ontbreekt.`);
+          }
+          steps.push(rec);
+        });
+        total += steps.length;
+        phases.push({ name, steps });
+      });
+      if (total > 400) errors.push('Het plan heeft meer dan 400 stappen. Splits het plan op.');
+      if (!errors.length && !total) errors.push('Het plan bevat geen stappen.');
+      if (errors.length) return { errors: errors.slice(0, 8).concat(errors.length > 8 ? [`… en nog ${errors.length - 8} andere fouten.`] : []) };
+      const warnings = missing ? [`${missing} ${missing === 1 ? 'stap mist' : 'stappen missen'} verantwoordelijke, afhankelijkheid of klaar-criterium.`] : [];
+      return { plan: { title: clean(data.projectTitel, 120), from: clean(data.huidigeFunctie, 160), to: clean(data.nieuweFunctie, 160), phases }, warnings };
+    }
+
+    // Zet het plan om naar een ingeplande stappenlijst (zonder iets op te slaan)
+    function buildImportDraft(plan, project, startIso) {
+      const phaseName = (name, idx) => {
+        const m = /^fase\s*(\d+)\s*[:.\-–]?\s*(.*)$/i.exec(name);
+        return m ? `Fase ${m[1]}: ${m[2] || 'Werkzaamheden'}` : `Fase ${idx}: ${name || 'Werkzaamheden'}`;
+      };
+      const keys = new Set(project ? project.steps.map(x => `${x.phase}|${x.title}`.toLowerCase()) : []);
+      const draft = [];
+      let skipped = 0;
+      plan.phases.forEach((ph, fi) => {
+        const pn = phaseName(ph.name, fi);
+        ph.steps.forEach(st => {
+          const k = `${pn}|${st.title}`.toLowerCase();
+          if (keys.has(k)) { skipped++; return; }
+          keys.add(k);
+          draft.push({ ...st, phase: pn, include: true });
+        });
+      });
+      const end = draft.length ? schedulePlan(draft, startIso) : '';
+      return { draft, skipped, end };
+    }
+
+    // Leest het formulier en controleert alles; geeft { r, plan, project, isNew, makeTasks, dept, start, built } of toont een fout
+    function readImportForm() {
+      const r = parsePlanJson(document.getElementById('ip-json').value, document.getElementById('ip-strict').checked);
+      if (!r.plan) { showImportError(r.errors.join('\n')); return null; }
+      const makeTasks = document.getElementById('ip-make-tasks').checked;
+      const dept = document.getElementById('ip-dept').value;
+      if (makeTasks && !dept) { showImportError('Kies een afdeling voor de taken, of zet "Ook taken aanmaken" uit.'); return null; }
+      const startVal = document.getElementById('ip-start').value;
+      const start = /^\d{4}-\d{2}-\d{2}$/.test(startVal) ? startVal : getLocalTodayIso();
+      const project = appState.projects.find(x => x.id === document.getElementById('ip-target').value) || null;
+      const built = buildImportDraft(r.plan, project, start);
+      if (!built.draft.length) { showImportError('Alle stappen uit dit plan staan al in het project. Er is niets toegevoegd.'); return null; }
+      return { r, project, isNew: !project, makeTasks, dept, start, built };
+    }
+
+    // Toont eerst wat er zou gebeuren, zonder iets te wijzigen
+    function previewImportPlan() {
+      try {
+        document.getElementById('ip-error').classList.add('hidden');
+        const f = readImportForm();
+        if (!f) return;
+        const { draft, skipped, end } = f.built;
+        const counts = new Map();
+        draft.forEach(d => counts.set(d.phase, (counts.get(d.phase) || 0) + 1));
+        const target = f.isNew ? `nieuw project "${document.getElementById('ip-title').value.trim() || f.r.plan.title || 'Geïmporteerd plan'}"` : `bestaand project "${f.project.title}"`;
+        const days = draft.reduce((a, d) => a + d.days, 0);
+        const spread = new Map();
+        draft.forEach(d => { const k = matchDeptName(d.dept) || f.dept; spread.set(k, (spread.get(k) || 0) + 1); });
+        const taskSpread = [...spread].map(([k, n]) => `${n} in ${k}`);
+        const teamHits = draft.filter(d => teamMemberByName(d.assignee)).length;
+        const roleCount = new Set(draft.filter(d => d.assignee && !teamMemberByName(d.assignee)).map(d => d.assignee.toLowerCase())).size;
+        const box = document.getElementById('ip-preview');
+        box.innerHTML = `<div class="font-extrabold text-sm">✓ Het plan is geldig</div>
+          <div>${draft.length} ${draft.length === 1 ? 'stap' : 'stappen'} in ${counts.size} ${counts.size === 1 ? 'fase' : 'fases'} (${days} werkdagen), als ${esc(target)}.</div>
+          <div>Planning: ${esc(fmtNlDate(draft[0].start))} tot ${esc(fmtNlDate(end))}.</div>
+          <div>${f.makeTasks ? `${draft.length} taken: ${esc(taskSpread.join(', '))}.` : 'Er worden geen taken aangemaakt.'}${skipped ? ` ${skipped} stappen staan al in het project en worden overgeslagen.` : ''}</div>
+          <div>👥 Verantwoordelijken: ${teamHits ? `${teamHits} ${teamHits === 1 ? 'stap' : 'stappen'} direct gekoppeld aan je team` : 'geen namen uit je team'}${roleCount ? `, ${roleCount} ${roleCount === 1 ? 'rol' : 'rollen'} extern (later te koppelen met 👥)` : ''}.</div>
+          <ul class="list-disc pl-4">${[...counts].map(([ph, n]) => `<li>${esc(ph)}: ${n}</li>`).join('')}</ul>
+          ${(f.r.warnings || []).map(w => `<div class="font-bold text-amber-800">⚠️ ${esc(w)}</div>`).join('')}
+          <div class="text-[11px]">Klopt dit? Kies dan "Importeer plan". Je kunt de import daarna ongedaan maken.</div>`;
+        box.classList.remove('hidden');
+      } catch (e) {
+        showImportError('Controleren is niet gelukt: ' + String(e && e.message || e).slice(0, 200));
+      }
+    }
+
+    function importPlanFromJson() {
+      try {
+        const f = readImportForm();
+        if (!f) return;
+        const res = applyPlanImport(f, document.getElementById('ip-title').value.trim());
+        closeModal('import-plan-modal');
+        saveAppState();
+        renderAll();
+        openProjectDetail(res.project.id);
+        showImportUndoBanner(res.importId, `✓ ${res.steps} stappen in ${res.phaseCount} ${res.phaseCount === 1 ? 'fase' : 'fases'} ${f.isNew ? 'als nieuw project' : 'toegevoegd'}` + (res.tasks ? `, ${res.tasks} taken` : '') + (res.skipped ? `, ${res.skipped} al aanwezig overgeslagen` : '') + `. Einde ${fmtNlDate(res.end)}.` + ((f.r.warnings || []).length ? ' ' + f.r.warnings[0] : ''));
+      } catch (e) {
+        console.warn('Import mislukt:', e);
+        showImportError('Importeren is niet gelukt: ' + String(e && e.message || e).slice(0, 200));
+      }
+    }
+
+    // Kern van de import: voegt alleen toe (nooit overschrijven) en markeert alles met een importId zodat het ongedaan kan.
+    // Slaat zelf niet op en tekent niets; dat doet de aanroeper.
+    function applyPlanImport(f, titleOverride) {
+        const { r, makeTasks, dept } = f;
+        let project = f.project;
+        const { draft, skipped, end } = f.built;
+        const stamp = Date.now();
+        const importId = 'imp-' + stamp;
+        if (f.isNew) {
+          const title = String(titleOverride || '').trim() || r.plan.title || 'Geïmporteerd plan';
+          project = {
+            id: 'proj-' + stamp, title: title.slice(0, 120), room: 'Algemeen',
+            description: (r.plan.from && r.plan.to ? `${r.plan.from} → ${r.plan.to}` : (r.plan.to || 'Geïmporteerd stappenplan')).slice(0, 300),
+            ...(appState.departments.some(d => d.name === dept) ? { dept } : {}),
+            type: 'algemeen', importId,
+            budget: 'Offerte nog vast te stellen', steps: [], photos: [],
+            risks: appState.lessons.map((l, idx) => ({ id: 'inh-' + stamp + '-' + idx, title: l.title, action: l.rule, checked: false })),
+            blueprintShapes: [], blueprintBgDataUrl: null
+          };
+        }
+        const newTasks = [];
+        draft.forEach((st, i) => {
+          const step = {
+            id: `ps-${stamp}-${i}`, phase: st.phase, title: st.title, date: st.start,
+            assignee: st.assignee || 'Geert', note: '', done: false, days: st.days, importId,
+            ...(st.dependency ? { dependency: st.dependency } : {}),
+            ...(st.criterion ? { criterion: st.criterion } : {}),
+            ...(st.dept ? { planDept: matchDeptName(st.dept) || st.dept } : {})
+          };
+          const m = teamMemberByName(step.assignee);
+          if (m) step.memberId = m.id;
+          project.steps.push(step);
+          if (makeTasks) { const t = makeTaskFromStep(project, step, stepTaskDept(step, dept), true, `${stamp}-${i}`); t.importId = importId; newTasks.push(t); }
+        });
+        if (f.isNew) appState.projects.unshift(project);
+        if (newTasks.length) appState.tasks.unshift(...newTasks);
+        return { importId, project, steps: draft.length, tasks: newTasks.length, skipped, end, phaseCount: new Set(draft.map(x => x.phase)).size };
+    }
+
+    // ----- Import ongedaan maken -----
+    let importUndoTimer = null;
+    function showImportUndoBanner(importId, text) {
+      const old = document.getElementById('import-undo-banner'); if (old) old.remove();
+      clearTimeout(importUndoTimer);
+      const b = document.createElement('div');
+      b.id = 'import-undo-banner';
+      b.setAttribute('role', 'status');
+      b.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] bg-[#2F381A] text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl max-w-[92vw] flex flex-wrap items-center gap-2';
+      b.innerHTML = `<span>${esc(text)}</span>
+        <button type="button" onclick="undoImport(${jsArg(importId)})" class="min-h-[36px] px-3 rounded-lg bg-white text-[#2F381A] font-bold">↩ Ongedaan maken</button>
+        <button type="button" onclick="document.getElementById('import-undo-banner').remove()" class="min-h-[36px] px-3 rounded-lg bg-white/15 font-bold">OK</button>`;
+      document.body.appendChild(b);
+      importUndoTimer = setTimeout(() => { const x = document.getElementById('import-undo-banner'); if (x) x.remove(); }, 15000);
+    }
+    // Alle imports die nog (deels) in de gegevens zitten, nieuwste eerst
+    function listImports() {
+      const map = new Map();
+      appState.projects.forEach(pr => pr.steps.forEach(st => {
+        if (!st.importId) return;
+        const e = map.get(st.importId) || { id: st.importId, projectTitle: pr.title, steps: 0, at: Number(String(st.importId).replace('imp-', '')) || 0 };
+        e.steps++; map.set(st.importId, e);
+      }));
+      return [...map.values()].sort((a, b) => b.at - a.at).slice(0, 8);
+    }
+    function renderImportHistory() {
+      const box = document.getElementById('ip-history');
+      if (!box) return;
+      const list = listImports();
+      box.innerHTML = list.length ? `<div class="text-xs font-extrabold text-slate-800 pt-1">Eerdere imports</div>` + list.map(e => `<div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <div class="min-w-0 text-xs"><div class="font-bold text-slate-900 break-words">${esc(e.projectTitle)}</div><div class="text-slate-500">${e.steps} ${e.steps === 1 ? 'stap' : 'stappen'}${e.at ? ' • ' + esc(new Date(e.at).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
+          <button type="button" onclick="undoImport(${jsArg(e.id)})" class="shrink-0 min-h-[40px] px-3 rounded-xl bg-white border border-slate-300 text-slate-800 text-[11px] font-bold">↩ Ongedaan maken</button>
+        </div>`).join('') : '';
+    }
+    function undoImport(importId) {
+      const projs = appState.projects.filter(pr => pr.steps.some(st => st.importId === importId));
+      const steps = projs.flatMap(pr => pr.steps.filter(st => st.importId === importId));
+      if (!steps.length) { showToast('Deze import is al ongedaan gemaakt.'); renderImportHistory(); return; }
+      const tasks = appState.tasks.filter(t => t.importId === importId);
+      const touched = steps.filter(st => st.done).length + tasks.filter(t => t.done).length;
+      if (!confirm(`Import ongedaan maken?\n\n${steps.length} stappen en ${tasks.length} taken uit deze import worden verwijderd. Wat je zelf eerder hebt toegevoegd (stappen, foto's, tekening, leerpunten) blijft staan.${touched ? `\n\nLet op: ${touched} daarvan zijn al afgevinkt.` : ''}`)) return;
+      appState.tasks = appState.tasks.filter(t => t.importId !== importId);
+      let removedProject = false;
+      projs.forEach(pr => {
+        pr.steps = pr.steps.filter(st => st.importId !== importId);
+        // een door de import gemaakt project dat daarna leeg is en niets anders bevat, verdwijnt mee
+        if (pr.importId === importId && !pr.steps.length && !(pr.photos || []).length && !(pr.blueprintShapes || []).length && !pr.blueprintBgDataUrl) {
+          appState.projects = appState.projects.filter(x => x.id !== pr.id);
+          removedProject = true;
+          if (activeProjectId === pr.id) closeProjectDetail();
+        }
+      });
+      saveAppState();
+      renderAll();
+      const b = document.getElementById('import-undo-banner'); if (b) b.remove();
+      if (!document.getElementById('import-plan-modal').classList.contains('hidden')) renderImportHistory();
+      showToast(`Import ongedaan gemaakt (${steps.length} stappen, ${tasks.length} taken${removedProject ? ', project verwijderd' : ''}).`);
+    }
+
+    function openEditStepModal(projId, stepId) {
+      const p = appState.projects.find(x => x.id === projId);
+      const st = p && p.steps.find(x => x.id === stepId);
+      if (!st) return;
+      const sel = document.getElementById('es-phase');
+      if (![...sel.options].some(o => o.value === st.phase)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(st.phase)}">${esc(st.phase)}</option>`);
+      document.getElementById('es-id').value = stepId;
+      sel.value = st.phase;
+      document.getElementById('es-title').value = st.title || '';
+      document.getElementById('es-date').value = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? st.date : '';
+      document.getElementById('es-assignee').value = st.assignee || '';
+      document.getElementById('es-note').value = st.note || '';
+      document.getElementById('es-dep').value = st.dependency || '';
+      document.getElementById('es-crit').value = st.criterion || '';
+      document.getElementById('es-plandept').value = st.planDept || '';
+      document.getElementById('es-assignee-list').innerHTML = appState.team.map(m => `<option value="${esc(m.name)}"></option>`).join('');
+      const tags = [...new Set(appState.departments.map(d => d.name).concat(p.steps.map(x => x.planDept).filter(Boolean)))];
+      document.getElementById('es-plandept-list').innerHTML = tags.map(n => `<option value="${esc(n)}"></option>`).join('');
+      document.getElementById('edit-step-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('es-title').focus(), 50);
+    }
+    function saveEditedStep() {
+      const p = appState.projects.find(x => x.id === activeProjectId);
+      const st = p && p.steps.find(x => x.id === document.getElementById('es-id').value);
+      if (!st) { closeModal('edit-step-modal'); return; }
+      const title = document.getElementById('es-title').value.trim();
+      if (!title) return showToast('Vul de werkzaamheden in.');
+      const date = document.getElementById('es-date').value;
+      st.title = title.slice(0, 160);
+      st.phase = document.getElementById('es-phase').value || st.phase;
+      st.date = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '';
+      st.assignee = document.getElementById('es-assignee').value.trim().slice(0, 60) || 'Geert';
+      linkStepAssignee(st);
+      st.note = document.getElementById('es-note').value.trim().slice(0, 300);
+      const dep = document.getElementById('es-dep').value.trim().slice(0, 300), crit = document.getElementById('es-crit').value.trim().slice(0, 400);
+      if (dep) st.dependency = dep; else delete st.dependency;
+      if (crit) st.criterion = crit; else delete st.criterion;
+      const pd = document.getElementById('es-plandept').value.trim().slice(0, 60);
+      if (pd) st.planDept = matchDeptName(pd) || pd; else delete st.planDept;
+      const moveTo = matchDeptName(st.planDept);
+      // Gekoppelde taak(en) meenemen
+      appState.tasks.forEach(t => {
+        if (t.projectId === p.id && (t.stepId === st.id || st.taskId === t.id)) {
+          t.title = st.title; t.assignee = st.assignee;
+          if (moveTo && !t.done) t.dept = moveTo;
+          if (st.date) t.date = st.date;
+          t.notes = String(t.notes || '').replace(/^Project: [^\n]*/, `Project: ${p.title} — ${st.phase}`);
+        }
+      });
+      closeModal('edit-step-modal');
+      saveAppState();
+      renderAll();
+      showToast('Stap bijgewerkt ✓');
+    }
+    // Verplaatst een stap binnen zijn fase (ruilt van plaats met de buurstap)
+    function moveProjectStep(projId, stepId, dir) {
+      const p = appState.projects.find(x => x.id === projId);
+      const st = p && p.steps.find(x => x.id === stepId);
+      if (!st) return;
+      const same = p.steps.filter(x => x.phase === st.phase);
+      const i = same.indexOf(st), j = i + (dir < 0 ? -1 : 1);
+      if (j < 0 || j >= same.length) return;
+      const a = p.steps.indexOf(st), b = p.steps.indexOf(same[j]);
+      [p.steps[a], p.steps[b]] = [p.steps[b], p.steps[a]];
+      saveAppState();
+      renderAll();
     }
 
     function deleteProjectStep(projId, stepId) {
@@ -3947,6 +4764,35 @@
       });
     }
 
+    // Exporteert de tekening (achtergrond + vormen + teksten) als PNG met projectnaam en datum onderaan
+    function exportBlueprintPng() {
+      const p = appState.projects.find(x => x.id === activeProjectId);
+      const canvas = document.getElementById('blueprint-canvas');
+      if (!p || !canvas) return;
+      if (!bpShapes.length && !bpBgImgObj) return showToast('Er staat nog niets op de tekening.');
+      redrawBlueprintCanvas();
+      const out = document.createElement('canvas');
+      const foot = 30;
+      out.width = canvas.width; out.height = canvas.height + foot;
+      const c = out.getContext('2d');
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, out.width, out.height);
+      c.drawImage(canvas, 0, 0);
+      c.fillStyle = '#3B4622'; c.fillRect(0, canvas.height, out.width, foot);
+      c.fillStyle = '#ffffff'; c.font = 'bold 14px Inter, sans-serif'; c.textBaseline = 'middle';
+      c.fillText(`TREE11 • ${String(p.title || 'Project').slice(0, 60)} • ${fmtNlDate(getLocalTodayIso())}`, 10, canvas.height + foot / 2);
+      const name = 'bouwtekening-' + (String(p.title || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project') + '-' + getLocalTodayIso() + '.png';
+      try {
+        out.toBlob(blob => {
+          if (!blob) return showToast('PNG maken is niet gelukt.');
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = name; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('PNG gedownload: ' + name);
+        }, 'image/png');
+      } catch (e) { showToast('PNG maken is niet gelukt.'); }
+    }
+
     function uploadBlueprintBackground(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -4280,6 +5126,7 @@
 
     let planDraft = null;
     let planDraftType = '';
+    let planDraftDirty = false; // plan is handmatig aangepast
 
     function openNewProjectModal() {
       document.getElementById('np-title').value = '';
@@ -4291,7 +5138,7 @@
       if (selectedDeptFilter !== 'ALL' && appState.departments.some(d => d.name === selectedDeptFilter)) {
         document.getElementById('np-dept').value = selectedDeptFilter;
       }
-      planDraft = null; planDraftType = '';
+      planDraft = null; planDraftType = ''; planDraftDirty = false;
       document.getElementById('np-make-tasks').checked = true;
       document.getElementById('np-schedule-tasks').checked = true;
       updatePlanButton();
@@ -4312,11 +5159,21 @@
     function goToPlanStep() {
       const title = document.getElementById('np-title').value.trim();
       if (!title) { showToast('Vul eerst een projectnaam in.'); document.getElementById('np-title').focus(); return; }
-      const type = document.getElementById('np-type').value;
+      let type = document.getElementById('np-type').value;
+      if (planDraft && planDraftType !== type && planDraftDirty) {
+        // Het plan is aangepast: niet stilletjes overschrijven en geen restanten van het oude type laten staan
+        if (!confirm('Je hebt het plan van het vorige projecttype aangepast.\n\nOK = plan opnieuw opbouwen voor het nieuwe type (aanpassingen gaan verloren)\nAnnuleren = bij het vorige type en je aanpassingen blijven')) {
+          document.getElementById('np-type').value = planDraftType;
+          type = planDraftType;
+        } else {
+          planDraft = null;
+        }
+      }
       if (!planDraft || planDraftType !== type) {
         const tpl = PLAN_TEMPLATES[type] || PLAN_TEMPLATES.algemeen;
         planDraft = applyLessonsToDraft(tpl.map(t => ({ ...t, include: true, start: '', end: '' })), type);
         planDraftType = type;
+        planDraftDirty = false;
       }
       document.getElementById('np-dept-label').textContent = document.getElementById('np-dept').value || '';
       showProjectStep(2);
@@ -4326,13 +5183,15 @@
     function planEdit(i, field, value) {
       const st = planDraft && planDraft[i];
       if (!st) return;
+      planDraftDirty = true;
       if (field === 'title') st.title = String(value).slice(0, 160);
       else if (field === 'assignee') st.assignee = String(value).slice(0, 60);
       else if (field === 'days') st.days = value;
       else if (field === 'include') st.include = !!value;
     }
-    function planRemoveStep(i) { planDraft.splice(i, 1); renderPlanPreview(); }
+    function planRemoveStep(i) { planDraftDirty = true; planDraft.splice(i, 1); renderPlanPreview(); }
     function planAddStep() {
+      planDraftDirty = true;
       planDraft.push({ phase: PH2, title: 'Nieuwe stap', days: 1, assignee: 'Geert', note: '', include: true, start: '', end: '' });
       renderPlanPreview();
       showToast('Stap toegevoegd onderaan (Fase 2). Pas de naam aan.');
@@ -4404,7 +5263,7 @@
         priority: 'Normaal',
         assignee: step.assignee || 'Geert',
         date: withDate && /^\d{4}-\d{2}-\d{2}$/.test(step.date || '') ? step.date : '',
-        notes: (`Project: ${project.title} — ${step.phase}` + (step.note ? `\n${step.note}` : '')).slice(0, 500),
+        notes: (`Project: ${project.title} — ${step.phase}` + (step.note ? `\n${step.note}` : '') + (step.dependency && !/^geen\.?$/i.test(step.dependency) ? `\nAfhankelijk van: ${step.dependency}` : '') + (step.criterion ? `\nKlaar als: ${step.criterion}` : '')).slice(0, 800),
         done: false,
         completionLog: null,
         projectId: project.id,
@@ -4453,7 +5312,7 @@
 
       appState.projects.unshift(project);
       if (newTasks.length) appState.tasks.unshift(...newTasks);
-      planDraft = null; planDraftType = '';
+      planDraft = null; planDraftType = ''; planDraftDirty = false;
       closeModal('new-project-modal');
       saveAppState();
       renderAll();
@@ -4473,7 +5332,7 @@
       const stepRow = st => {
         const t = st.taskId && appState.tasks.find(x => x.id === st.taskId);
         const taskTxt = t ? `Taak in ${esc(t.dept)}${t.done ? ' (afgerond)' : t.date ? ' (' + esc(fmtNlDate(t.date)) + ')' : ''}` : '';
-        return `<tr><td style="width:14pt"><span class="ps-box">${st.done ? '☑' : '☐'}</span></td><td><strong>${esc(st.title)}</strong>${st.note ? `<div class="ps-note">${esc(st.note)}</div>` : ''}${taskTxt ? `<div class="ps-note">${taskTxt}</div>` : ''}</td><td style="white-space:nowrap">${esc(fmtNlDate(st.date) || '-')}</td><td>${esc(st.assignee || '-')}</td></tr>`;
+        return `<tr><td style="width:14pt"><span class="ps-box">${st.done ? '☑' : '☐'}</span></td><td><strong>${esc(st.title)}</strong>${st.note ? `<div class="ps-note">${esc(st.note)}</div>` : ''}${st.dependency && !/^geen\.?$/i.test(st.dependency) ? `<div class="ps-note">Afhankelijk van: ${esc(st.dependency)}</div>` : ''}${st.criterion ? `<div class="ps-note">Klaar als: ${esc(st.criterion)}</div>` : ''}${taskTxt ? `<div class="ps-note">${taskTxt}</div>` : ''}</td><td style="white-space:nowrap">${esc(fmtNlDate(st.date) || '-')}</td><td>${esc(st.assignee || '-')}</td></tr>`;
       };
       const risks = p.risks || [];
       const photos = p.photos || [];
@@ -4643,7 +5502,7 @@
       const p = appState.projects.find(x => x.id === projId);
       const st = p && p.steps.find(x => x.id === stepId);
       if (!p || !st) return;
-      const dept = guessDeptForProject(p);
+      const dept = stepTaskDept(st, guessDeptForProject(p));
       if (!dept) { showToast('Kies eerst bovenaan een afdeling voor de taken.'); return; }
       if (st.taskId && appState.tasks.some(t => t.id === st.taskId)) return;
       appState.tasks.unshift(makeTaskFromStep(p, st, dept, true, Date.now() + '-m'));
@@ -4656,16 +5515,19 @@
       const p = appState.projects.find(x => x.id === projId);
       if (!p) return;
       const dept = guessDeptForProject(p);
-      if (!dept) { showToast('Kies eerst bovenaan een afdeling voor de taken.'); return; }
       const stamp = Date.now();
       const todo = p.steps.filter(st => !st.done && !(st.taskId && appState.tasks.some(t => t.id === st.taskId)));
       if (!todo.length) { showToast('Alle open stappen hebben al een taak.'); return; }
-      const created = todo.map((st, i) => makeTaskFromStep(p, st, dept, true, `${stamp}-${i}`));
+      const ready = todo.filter(st => stepTaskDept(st, dept));
+      if (!ready.length) { showToast('Kies eerst bovenaan een afdeling voor de taken.'); return; }
+      const created = ready.map((st, i) => makeTaskFromStep(p, st, stepTaskDept(st, dept), true, `${stamp}-${i}`));
       appState.tasks.unshift(...created);
       saveAppState();
       renderActiveProjectDetail();
       refreshAfterTaskChange();
-      showToast(`${created.length} taken aangemaakt in ${dept}`);
+      const per = [...new Set(created.map(t => t.dept))];
+      const left = todo.length - ready.length;
+      showToast(`${created.length} taken aangemaakt in ${per.join(', ')}` + (left ? `. ${left} stappen zonder afdeling overgeslagen: kies bovenaan een afdeling.` : ''));
     }
     // Houdt de projectstap gelijk aan de taak: afronden / heropenen / plannen
     function syncStepFromTask(task, fields) {
@@ -4675,7 +5537,7 @@
       if (!st) return;
       if (!fields || fields.includes('done')) st.done = !!task.done;
       if (fields && fields.includes('date') && task.date) st.date = task.date;
-      if (fields && fields.includes('assignee') && task.assignee) st.assignee = task.assignee;
+      if (fields && fields.includes('assignee') && task.assignee && task.assignee !== st.assignee) { st.assignee = task.assignee; linkStepAssignee(st); }
     }
     function setTaskDateQuick(id, offsetDays) {
       setTaskDate(id, addDaysIso(getLocalTodayIso(), offsetDays));
@@ -4816,6 +5678,8 @@
               ${!sup.phone && !sup.email ? '<span class="text-[11px] text-slate-400">Nog geen telefoon of e-mail ingevuld (via Leveranciers).</span>' : ''}
             </div>` : ''}
           </div>
+          ${eq.status !== 'Operationeel' ? `<button type="button" onclick="openFaultForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold">🛠️ Storing melden voor dit apparaat</button>` : ''}
+          ${eq.status === 'Operationeel' && ['verlopen', 'binnenkort'].includes(maintInfo(eq).key) ? `<button type="button" onclick="openMaintenanceTaskForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">🔧 Onderhoudstaak aanmaken</button>` : ''}
           <button type="button" onclick="openTaskForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Taak voor dit apparaat</button>
           <button type="button" onclick="deleteEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-bold">🗑️ Apparaat verwijderen</button>
         </div>`;
@@ -4831,6 +5695,7 @@
             ${[...new Set(['Operationeel', 'Aandacht nodig', 'Buiten gebruik', eq.status])].map(st => `<option value="${esc(st)}"${st === eq.status ? ' selected' : ''}>${esc(st)}</option>`).join('')}
           </select>
           <button type="button" onclick="markMaintenanceDone(${jsArg(eq.id)})" aria-label="Onderhoud gedaan voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-[#3B4622] text-white text-[11px] font-bold">✅ Gedaan</button>
+          ${eq.status !== 'Operationeel' ? `<button type="button" onclick="openFaultForEquipment(${jsArg(eq.id)})" aria-label="Storing melden voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-rose-700 text-white text-[11px] font-bold">🛠️</button>` : ''}
           ${Array.isArray(eq.history) && eq.history.length ? `<button type="button" onclick="undoMaintenance(${jsArg(eq.id)})" aria-label="Onderhoud ongedaan voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">↩</button>` : ''}
           <button type="button" onclick="openTaskForEquipment(${jsArg(eq.id)})" aria-label="Taak voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">+ Taak</button>
           <button type="button" onclick="deleteEquipment(${jsArg(eq.id)})" aria-label="Verwijder ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">🗑️</button>
@@ -4916,6 +5781,24 @@
     }
 
     let pendingTaskEquipmentId = '';
+    let pendingFaultEquipmentId = '';
+    // Direct een storing melden vanaf een apparaat met 'Aandacht nodig' of 'Buiten gebruik'
+    function openFaultForEquipment(eqId) {
+      const eq = appState.equipment.find(x => x.id === eqId);
+      if (!eq) return;
+      openFaultModal();
+      pendingFaultEquipmentId = eq.id;
+      if (appState.departments.some(d => d.name === eq.dept)) document.getElementById('fault-dept').value = eq.dept;
+      document.getElementById('fault-desc').value = `${eq.name} — ${eq.status}: `;
+      setTimeout(() => { const d = document.getElementById('fault-desc'); d.focus(); d.setSelectionRange(d.value.length, d.value.length); }, 50);
+    }
+    function openMaintenanceTaskForEquipment(eqId) {
+      const eq = appState.equipment.find(x => x.id === eqId);
+      if (!eq) return;
+      openTaskForEquipment(eqId);
+      document.getElementById('nt-title').value = eq.name + ': onderhoud uitvoeren';
+      document.getElementById('nt-date').value = getLocalTodayIso();
+    }
     function openTaskForEquipment(eqId) {
       const eq = appState.equipment.find(x => x.id === eqId);
       if (!eq) return;
@@ -5286,21 +6169,6 @@
           }).join('')}
         </tr>`).join('');
 
-      const weekTasks = appState.tasks.filter(t => !t.done && days.includes(t.date));
-      const tasksByDay = days.map(d => {
-        const list = weekTasks.filter(t => t.date === d)
-          .sort((a, b) => urgencyOf(a.priority).n - urgencyOf(b.priority).n);
-        if (!list.length) return '';
-        return `<div class="space-y-1.5">
-          <div class="text-[11px] font-extrabold uppercase tracking-wider ${d === today ? 'text-emerald-700' : 'text-slate-500'}">${esc(formatDayNl(d))}${d === today ? ' • vandaag' : ''}</div>
-          ${list.map(t => `<div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 ${urgencyOf(t.priority).border}">
-              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${urgencyOf(t.priority).badge}">${esc(urgencyOf(t.priority).label)}</span>
-              <span class="text-xs font-bold text-slate-900">${esc(t.title)}</span>
-              <span class="text-[11px] text-slate-500">${esc(t.dept)} • 👤 ${esc(t.assignee || 'Geert')}</span>
-            </div>`).join('')}
-        </div>`;
-      }).join('');
-
       box.innerHTML = `
         <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -5319,14 +6187,51 @@
                 <th class="sticky left-0 bg-white z-10 px-3 py-1.5 text-[11px] font-bold text-slate-400">Team</th>
                 ${days.map(d => `<th class="px-1.5 py-1.5 text-[11px] font-extrabold ${d === today ? 'text-emerald-700' : 'text-slate-500'} whitespace-nowrap">${esc(formatDayNl(d))}</th>`).join('')}
               </tr></thead>
-              <tbody>${rows || '<tr><td class="px-3 py-3 text-xs text-slate-500">Voeg eerst teamleden toe.</td></tr>'}</tbody>
+              <tbody>${rows || '<tr><td class="px-3 py-3 text-xs text-slate-500">Voeg eerst teamleden toe.</td></tr>'}
+                <tr class="border-t border-slate-200">
+                  <td class="sticky left-0 bg-white z-10 px-3 py-2 text-xs font-extrabold text-slate-800 whitespace-nowrap">📝 Notitie</td>
+                  ${days.map(d => `<td class="px-1.5 py-1.5 ${d === today ? 'bg-emerald-50/60' : ''}"><input type="text" maxlength="200" value="${esc((appState.roster.notes || {})[d] || '')}" placeholder="Dagnotitie" aria-label="Dagnotitie ${esc(formatDayNl(d))}" onchange="setDayNote(${jsArg(d)}, this.value)" class="w-[7.5rem] px-1.5 py-1.5 rounded-lg border border-slate-200 text-[11px]" /></td>`).join('')}
+                </tr>
+              </tbody>
             </table>
           </div>
         </div>
-        <div class="space-y-3">
-          <h3 class="text-sm font-extrabold text-slate-800">Ingeplande taken deze week (${weekTasks.length})</h3>
-          ${tasksByDay || '<div class="bg-white p-5 rounded-2xl border border-slate-200 text-xs text-slate-500">Geen openstaande taken met een datum in deze week.</div>'}
+        <div class="space-y-3" id="roster-tasks-box">${rosterTasksInner(days, today)}</div>`;
+    }
+    // Onderste deel van het rooster: dagnotities + ingeplande taken (los te verversen zonder de invoervelden te verstoren)
+    function rosterTasksInner(days, today) {
+      const notes = (appState.roster && appState.roster.notes) || {};
+      const weekTasks = appState.tasks.filter(t => !t.done && days.includes(t.date));
+      const tasksByDay = days.map(d => {
+        const list = weekTasks.filter(t => t.date === d)
+          .sort((a, b) => urgencyOf(a.priority).n - urgencyOf(b.priority).n);
+        const note = notes[d];
+        if (!list.length && !note) return '';
+        return `<div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider ${d === today ? 'text-emerald-700' : 'text-slate-500'}">${esc(formatDayNl(d))}${d === today ? ' • vandaag' : ''}</div>
+          ${note ? `<div class="text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">📝 ${esc(note)}</div>` : ''}
+          ${list.map(t => `<div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 ${urgencyOf(t.priority).border}">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${urgencyOf(t.priority).badge}">${esc(urgencyOf(t.priority).label)}</span>
+              <span class="text-xs font-bold text-slate-900">${esc(t.title)}</span>
+              <span class="text-[11px] text-slate-500">${esc(t.dept)} • 👤 ${esc(t.assignee || 'Geert')}</span>
+            </div>`).join('')}
         </div>`;
+      }).join('');
+      return `<h3 class="text-sm font-extrabold text-slate-800">Ingeplande taken en notities deze week (${weekTasks.length})</h3>
+        ${tasksByDay || '<div class="bg-white p-5 rounded-2xl border border-slate-200 text-xs text-slate-500">Geen openstaande taken of notities in deze week.</div>'}`;
+    }
+    function setDayNote(day, value) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+      const v = String(value || '').trim().slice(0, 200);
+      if (!appState.roster.notes) appState.roster.notes = {};
+      if (v) appState.roster.notes[day] = v; else delete appState.roster.notes[day];
+      if (!Object.keys(appState.roster.notes).length) delete appState.roster.notes;
+      saveAppState();
+      const box = document.getElementById('roster-tasks-box');
+      if (box) {
+        const days = Array.from({ length: 7 }, (_, i) => addDaysIso(rosterWeekStart, i));
+        box.innerHTML = rosterTasksInner(days, getLocalTodayIso());
+      }
     }
 
     // ----- Agenda-export: RFC 5545, tekst correct ge-escapet -----
@@ -5395,20 +6300,65 @@
           <p class="text-xs font-semibold text-emerald-700">${esc(m.role)}</p>
           <p class="text-xs text-slate-500">🕒 ${esc(m.shift)}</p>
           ${m.dept ? `<p class="text-[11px] font-bold text-slate-600">${(appState.departments.find(d => d.name === m.dept) || {}).kind === 'locatie' ? '📍' : '🏢'} ${esc(m.dept)}</p>` : ''}
+          <div class="flex gap-2 pt-1.5">
+            <button type="button" onclick="openEditMemberModal(${jsArg(m.id)})" class="min-h-[40px] px-3 rounded-xl bg-white border border-slate-300 text-slate-800 text-[11px] font-bold">✏️ Bewerken</button>
+            <button type="button" onclick="deleteMember(${jsArg(m.id)})" class="min-h-[40px] px-3 rounded-xl bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">🗑️ Verwijderen</button>
+          </div>
         </div>
       `).join('') || '<p class="col-span-full text-xs text-slate-500 text-center py-4">Geen teamleden voor deze keuze.</p>';
     }
 
     function openAddMemberModal() {
-      ['tm-name', 'tm-role', 'tm-shift'].forEach(id => { document.getElementById(id).value = ''; });
+      ['tm-name', 'tm-role', 'tm-shift', 'tm-id'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('tm-modal-title').textContent = '+ Teamlid Toevoegen';
       document.getElementById('tm-dept').innerHTML = deptOptionsHtml('', '— geen —');
       document.getElementById('add-member-modal').classList.remove('hidden');
       setTimeout(() => document.getElementById('tm-name').focus(), 50);
     }
 
+    function openEditMemberModal(id) {
+      const m = appState.team.find(x => x.id === id);
+      if (!m) return;
+      openAddMemberModal();
+      document.getElementById('tm-id').value = m.id;
+      document.getElementById('tm-modal-title').textContent = '✏️ Teamlid bewerken';
+      document.getElementById('tm-name').value = m.name || '';
+      document.getElementById('tm-role').value = m.role || '';
+      document.getElementById('tm-shift').value = m.shift || '';
+      document.getElementById('tm-dept').innerHTML = deptOptionsHtml(m.dept || '', '— geen —');
+      document.getElementById('tm-dept').value = m.dept || '';
+    }
+    function deleteMember(id) {
+      const m = appState.team.find(x => x.id === id);
+      if (!m) return;
+      const shifts = Object.values(appState.roster.shifts).filter(d => d && d[id]).length;
+      if (!confirm(`Teamlid "${m.name}" verwijderen?${shifts ? `\n\nZijn/haar ${shifts} ${shifts === 1 ? 'dienst' : 'diensten'} in het rooster worden ook verwijderd.` : ''}\nTaken die op deze naam staan blijven bestaan.`)) return;
+      appState.team = appState.team.filter(x => x.id !== id);
+      Object.keys(appState.roster.shifts).forEach(d => { delete appState.roster.shifts[d][id]; if (!Object.keys(appState.roster.shifts[d]).length) delete appState.roster.shifts[d]; });
+      saveAppState();
+      renderAll();
+      showToast(`"${m.name}" verwijderd.`);
+    }
+
     function saveNewMember() {
       const name = document.getElementById('tm-name').value.trim();
-      if (!name) return;
+      if (!name) { showToast('Vul een naam in.'); return; }
+      const editId = document.getElementById('tm-id').value;
+      const existing = editId && appState.team.find(x => x.id === editId);
+      if (existing) {
+        const oldName = existing.name;
+        existing.name = name.slice(0, 80);
+        propagateMemberRename(existing, oldName);
+        existing.role = document.getElementById('tm-role').value.trim().slice(0, 80) || 'Technische Dienst';
+        existing.shift = document.getElementById('tm-shift').value.trim().slice(0, 80) || 'Flexibel';
+        const dv = document.getElementById('tm-dept').value;
+        if (appState.departments.some(d => d.name === dv)) existing.dept = dv; else delete existing.dept;
+        closeModal('add-member-modal');
+        saveAppState();
+        renderAll();
+        showToast('Teamlid bijgewerkt ✓');
+        return;
+      }
       appState.team.push({
         id: 'tm-' + Date.now(),
         name,
@@ -5418,7 +6368,7 @@
       });
       closeModal('add-member-modal');
       saveAppState();
-      renderTeam();
+      renderAll();
     }
 
     // ==================== HEADER-MENU, MELDING (TOAST) ====================
@@ -5483,7 +6433,10 @@
       document.getElementById('fault-priority').value = 'Normaal';
       document.getElementById('fault-notes').value = `Melding (${currentUser.name}): ${desc}`;
       document.getElementById('fault-oos-check').checked = false;
+      const pe = appState.equipment.find(e => e.id === pendingFaultEquipmentId && e.dept === dept);
+      if (pe) { document.getElementById('fault-oos-check').checked = false; }
       updateFaultOosSelect();
+      if (pe) { const o = document.getElementById('fault-oos-target'); if (o) o.value = 'eq:' + pe.id; }
       document.getElementById('fault-step-input').classList.add('hidden');
       document.getElementById('fault-step-review').classList.remove('hidden');
     }
@@ -5523,7 +6476,8 @@
       const title = document.getElementById('fault-title').value.trim();
       if (!title) return alert('Vul een taakomschrijving in.');
       const faultDept = document.getElementById('fault-dept-label').value;
-      const oosEquipmentId = applyFaultOutOfService(faultDept);
+      const pendEq = appState.equipment.find(e => e.id === pendingFaultEquipmentId);
+      const oosEquipmentId = applyFaultOutOfService(faultDept) || (pendEq ? pendEq.id : null);
       appState.tasks.unshift({
         id: 't-' + Date.now(),
         ...(oosEquipmentId ? { equipmentId: oosEquipmentId } : {}),
@@ -5585,6 +6539,60 @@
     let cloudPushTimer = null;
     let cloudPushing = false;
     let cloudPushQueued = false;
+    let cloudPushState = 'idle'; // idle | pending | pushing | ok | deferred | error
+    let cloudLastPushAt = '';
+    let pendingCloud = null;     // { row, dirty }: nieuwere cloud-data die nog niet is toegepast
+    let pendingCloudTimer = null;
+
+    // Is de gebruiker bezig (venster open of tikt in een veld)? Dan grijpen we niet in met cloud-data of vragen.
+    function userBusy() {
+      if (document.querySelector('[id$="-modal"]:not(.hidden)')) return true;
+      const a = document.activeElement;
+      return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !['checkbox', 'radio', 'button', 'submit'].includes(a.type));
+    }
+    function clockNl(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); }
+    function hidePendingCloudBanner() { const b = document.getElementById('cloud-pending-banner'); if (b) b.remove(); }
+    function showPendingCloudBanner() {
+      if (document.getElementById('cloud-pending-banner') || !pendingCloud) return;
+      const b = document.createElement('div');
+      b.id = 'cloud-pending-banner';
+      b.setAttribute('role', 'status');
+      b.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] bg-[#2F381A] text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl max-w-[92vw] flex flex-wrap items-center gap-2';
+      b.innerHTML = `<span>☁️ Nieuwere gegevens in de cloud${pendingCloud.dirty ? ' (je hebt ook lokale wijzigingen)' : ''}.</span>
+        <button type="button" onclick="loadPendingCloud()" class="min-h-[36px] px-3 rounded-lg bg-white text-[#2F381A] font-bold">Nu laden</button>
+        <button type="button" onclick="hidePendingCloudBanner()" class="min-h-[36px] px-3 rounded-lg bg-white/15 font-bold">Later</button>`;
+      document.body.appendChild(b);
+    }
+    function queueCloudUpdate(row, dirty) {
+      pendingCloud = { row, dirty };
+      showPendingCloudBanner();
+      updateCloudBadge();
+      clearInterval(pendingCloudTimer);
+      // Zonder lokale wijzigingen laden we automatisch zodra de gebruiker even niet bezig is
+      pendingCloudTimer = setInterval(() => {
+        if (!pendingCloud) { clearInterval(pendingCloudTimer); return; }
+        // lokale wijzigingen kunnen na het binnenkomen van de update zijn bijgekomen: opnieuw bepalen
+        pendingCloud.dirty = (appState.updatedAt || '') > getLastSync();
+        if (!pendingCloud.dirty && !userBusy()) applyPendingCloud(true);
+      }, 3000);
+    }
+    function applyPendingCloud(auto) {
+      if (!pendingCloud) return;
+      const row = pendingCloud.row;
+      pendingCloud = null;
+      clearInterval(pendingCloudTimer);
+      hidePendingCloudBanner();
+      applyRemotePayload(row.payload);
+      cloudStatus = 'ok'; cloudPushState = 'ok';
+      updateCloudBadge();
+      showToast(auto ? '☁️ Nieuwe gegevens uit de cloud geladen.' : '☁️ Cloud-gegevens geladen.');
+    }
+    function loadPendingCloud() {
+      if (!pendingCloud) return hidePendingCloudBanner();
+      pendingCloud.dirty = (appState.updatedAt || '') > getLastSync();
+      if (pendingCloud.dirty && !confirm('Je lokale wijzigingen die nog niet zijn gesynchroniseerd gaan verloren.\n\nCloud-versie laden?')) return;
+      applyPendingCloud(false);
+    }
     const LAST_SYNC_KEY = 'tree11_last_cloud_sync';
 
     function getLastSync() { try { return localStorage.getItem(LAST_SYNC_KEY) || ''; } catch (e) { return ''; } }
@@ -5595,9 +6603,24 @@
       const badge = document.getElementById('cloud-status-badge');
       if (!badge) return;
       const connected = appState.cloudConfig && appState.cloudConfig.url && appState.cloudConfig.key;
-      if (connected && cloudStatus === 'error') {
+      if (connected && pendingCloud) {
+        badge.textContent = '☁️ Cloud-update beschikbaar';
+        badge.className = 't11-cloud-badge warn';
+      } else if (connected && cloudStatus === 'error') {
         badge.textContent = '⚠️ Sync mislukt';
         badge.className = 't11-cloud-badge warn';
+      } else if (connected && cloudPushState === 'pending') {
+        badge.textContent = '☁️ Wacht op sync…';
+        badge.className = 't11-cloud-badge ok';
+      } else if (connected && cloudPushState === 'pushing') {
+        badge.textContent = '☁️ Synchroniseren…';
+        badge.className = 't11-cloud-badge ok';
+      } else if (connected && cloudPushState === 'deferred') {
+        badge.textContent = '⏸ Sync uitgesteld';
+        badge.className = 't11-cloud-badge warn';
+      } else if (connected && cloudPushState === 'ok' && cloudLastPushAt) {
+        badge.textContent = '☁️ Gesynchroniseerd ' + clockNl(cloudLastPushAt);
+        badge.className = 't11-cloud-badge ok';
       } else if (connected) {
         badge.textContent = '☁️ Cloud verbonden';
         badge.className = 't11-cloud-badge ok';
@@ -5618,7 +6641,8 @@
         when = isNaN(d.getTime()) ? 'onbekend' : d.toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       }
       const st = !connected ? 'Niet gekoppeld (alleen lokale opslag)' : cloudStatus === 'ok' ? '✅ Verbonden' : cloudStatus === 'error' ? '⚠️ Laatste sync mislukt' : 'Verbonden, nog geen sync in deze sessie';
-      box.innerHTML = `<div><strong>Status:</strong> ${esc(st)}</div><div><strong>Laatste sync:</strong> ${esc(when)}</div>`;
+      const pushTxt = { pending: 'Wijziging wacht op synchronisatie…', pushing: 'Bezig met synchroniseren…', ok: cloudLastPushAt ? 'Automatisch gesynchroniseerd om ' + clockNl(cloudLastPushAt) : '', deferred: 'Uitgesteld: er staat een venster open of er wordt getypt. Volgt automatisch.', error: '', idle: '' }[cloudPushState] || '';
+      box.innerHTML = `<div><strong>Status:</strong> ${esc(st)}</div><div><strong>Laatste sync:</strong> ${esc(when)}</div>${connected && pushTxt ? `<div><strong>Automatische sync:</strong> ${esc(pushTxt)}</div>` : ''}${pendingCloud ? '<div class="font-bold text-amber-800">Nieuwere cloud-gegevens beschikbaar (zie melding onderin).</div>' : ''}`;
     }
     function openCloudSyncModal() {
       renderCloudStatusBox();
@@ -5663,6 +6687,8 @@
     // Wijzigingen worden gebundeld: pas 2 seconden na de laatste wijziging naar de cloud
     function scheduleCloudPush() {
       clearTimeout(cloudPushTimer);
+      cloudPushState = 'pending';
+      updateCloudBadge();
       cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloudSilent(false); }, 2000);
     }
 
@@ -5673,11 +6699,22 @@
       if (!cleanUrl || !cleanKey) return;
       if (cloudPushing) { cloudPushQueued = true; return; }
       cloudPushing = true;
+      cloudPushState = 'pushing';
+      updateCloudBadge();
+      let deferred = false;
 
       try {
         // Conflictcontrole: is de cloud intussen door iemand anders gewijzigd?
         const remote = await fetchCloudRow(cleanUrl, cleanKey, true);
         if (remote && remote.updatedAt && remote.updatedAt > getLastSync()) {
+          // Niet midden in een handeling met een vraag onderbreken: even wachten en later opnieuw proberen
+          if (!showAlert && userBusy()) {
+            deferred = true;
+            cloudPushState = 'deferred';
+            clearTimeout(cloudPushTimer);
+            cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloudSilent(false); }, 5000);
+            return;
+          }
           const takeCloud = confirm(
             'In de cloud staan nieuwere gegevens (gewijzigd op een ander apparaat of door een collega).\n\n' +
             'OK = cloud-versie ophalen (jouw lokale wijzigingen gaan verloren)\n' +
@@ -5688,6 +6725,7 @@
             if (full && full.payload) {
               applyRemotePayload(full.payload);
               cloudStatus = 'ok';
+              cloudPushState = 'ok'; cloudLastPushAt = new Date().toISOString();
               updateCloudBadge();
               return;
             }
@@ -5708,9 +6746,12 @@
         }
         setLastSync(payload.updatedAt);
         cloudStatus = 'ok';
+        cloudPushState = 'ok';
+        cloudLastPushAt = new Date().toISOString();
         if (showAlert) alert('Gegevens zijn gesynchroniseerd naar de Cloud!');
       } catch (err) {
         cloudStatus = 'error';
+        cloudPushState = 'error';
         console.warn('Cloud-sync mislukt:', err);
         if (showAlert) alert(`Synchronisatie mislukt: ${err.message}`);
       } finally {
@@ -5751,9 +6792,9 @@
         const lastSync = getLastSync();
         const localDirty = (appState.updatedAt || '') > lastSync;
         if (row.updatedAt && row.updatedAt > lastSync) {
-          if (!localDirty || confirm('In de cloud staan nieuwere gegevens, maar je hebt ook lokale wijzigingen die nog niet gesynchroniseerd zijn.\n\nOK = cloud-versie ophalen (lokale wijzigingen gaan verloren)\nAnnuleren = lokale versie houden')) {
-            applyRemotePayload(row.payload);
-          }
+          // Nooit stilletjes overschrijven terwijl iemand bezig is: wacht, of laat de gebruiker kiezen
+          if (!localDirty && !userBusy()) { applyRemotePayload(row.payload); showToast('☁️ Nieuwe gegevens uit de cloud geladen.'); }
+          else queueCloudUpdate(row, localDirty);
         }
         cloudStatus = 'ok';
       } catch (e) {
@@ -5771,6 +6812,106 @@
         pushToCloudSilent(false);
       }
     });
+
+    // Focus keert na het sluiten van een venster terug naar het element dat het opende
+    (function () {
+      const openers = new Map();
+      const mo = new MutationObserver(muts => muts.forEach(m => {
+        const el = m.target;
+        if (!el.id || !/-modal$/.test(el.id)) return;
+        const wasHidden = (m.oldValue || '').split(/\s+/).includes('hidden');
+        const isHidden = el.classList.contains('hidden');
+        if (wasHidden && !isHidden) {
+          const a = document.activeElement;
+          openers.set(el.id, a && a !== document.body ? { el: a, id: a.id || '' } : null);
+        } else if (!wasHidden && isHidden) {
+          const o = openers.get(el.id); openers.delete(el.id);
+          if (!o) return;
+          const target = o.el.isConnected ? o.el : (o.id ? document.getElementById(o.id) : null);
+          if (target && target.offsetParent !== null && typeof target.focus === 'function') { try { target.focus({ preventScroll: true }); } catch (e) {} }
+        }
+      }));
+      document.querySelectorAll('[id$="-modal"]').forEach(el => mo.observe(el, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }));
+    })();
+
+    // ==================== JSON-KOPPELING (JAVA / ANDROID WEBVIEW / DESKTOP) ====================
+    // Alles geeft een JSON-string terug (makkelijk uit te lezen via evaluateJavascript in Java).
+    // Er staan geen sleutels in de uitvoer en een import voegt alleen toe; niets wordt overschreven.
+    function jsonOut(obj) { return JSON.stringify(obj, null, 2); }
+    function jsonFail(msg) { return jsonOut({ ok: false, error: String(msg || 'Onbekende fout').slice(0, 300) }); }
+
+    // Stappenplan van één project in importformaat (zelfde als "Plan exporteren")
+    function getPlanJsonForProject(projectId) {
+      const p = appState.projects.find(x => x.id === projectId);
+      if (!p) return jsonFail('Project niet gevonden.');
+      if (!p.steps.length) return jsonFail('Dit project heeft nog geen stappen.');
+      return jsonOut(buildPlanExport(p));
+    }
+
+    // Het bowling → yoga stappenplan: het meest recente project met "bowling" in de naam, in importformaat
+    function getBowlingYogaRoadmapJson() {
+      const p = appState.projects.find(x => /bowling/i.test(String(x.title || '')) && x.steps.length);
+      if (!p) return jsonFail('Geen project met "bowling" in de naam gevonden. Importeer eerst het stappenplan via "Importeer AI / Claude JSON".');
+      return jsonOut(buildPlanExport(p));
+    }
+
+    // Volledige gegevens in hetzelfde formaat als de backup (💾), dus terug te zetten via "Backup herstellen". Zonder Supabase-sleutel.
+    function exportAppStateAsJson() {
+      const { cloudConfig, ...data } = appState;
+      return jsonOut({ schema: 'tree11.facility.v4', exportedAt: new Date().toISOString(), ...data });
+    }
+
+    // Voegt een stappenplan (importformaat) toe. Vervangt nooit de gegevens van de app.
+    // options (object of JSON-string): { projectId, title, dept, startDate: 'JJJJ-MM-DD', makeTasks, strict }
+    function importAppStateFromJsonString(jsonText, options) {
+      try {
+        if (typeof jsonText !== 'string' || !jsonText.trim()) return jsonFail('Lege JSON-invoer ontvangen.');
+        let opt = options || {};
+        if (typeof opt === 'string') { try { opt = JSON.parse(opt); } catch (e) { return jsonFail('De opties zijn geen geldige JSON.'); } }
+        if (!opt || typeof opt !== 'object' || Array.isArray(opt)) opt = {};
+        // Een volledige backup wordt hier bewust niet teruggezet: dat zou alles overschrijven
+        let probe = null;
+        try { probe = JSON.parse(jsonText); } catch (e) { /* parsePlanJson geeft hieronder een duidelijke melding */ }
+        if (probe && typeof probe === 'object' && !Array.isArray(probe) && !Array.isArray(probe.hoofdfasen) && (probe.state || ['tasks', 'projects', 'departments'].some(k => Array.isArray(probe[k])))) {
+          return jsonFail('Dit is een volledige backup. Die zet je alleen in de app terug via "Backup herstellen", met bevestiging. Via deze koppeling kun je alleen een stappenplan toevoegen.');
+        }
+        const r = parsePlanJson(jsonText, !!opt.strict);
+        if (!r.plan) return jsonOut({ ok: false, errors: r.errors });
+        const project = opt.projectId ? appState.projects.find(x => x.id === opt.projectId) : null;
+        if (opt.projectId && !project) return jsonFail('Project niet gevonden.');
+        const dept = matchDeptName(opt.dept);
+        if (opt.dept && !dept) return jsonFail(`Afdeling "${String(opt.dept).slice(0, 60)}" bestaat niet in de app.`);
+        const makeTasks = !!opt.makeTasks;
+        if (makeTasks && !dept) return jsonFail('Geef een afdeling op voor de taken (dept), of zet makeTasks uit.');
+        const start = /^\d{4}-\d{2}-\d{2}$/.test(opt.startDate || '') ? opt.startDate : getLocalTodayIso();
+        const built = buildImportDraft(r.plan, project, start);
+        if (!built.draft.length) return jsonOut({ ok: true, added: 0, skipped: built.skipped, message: 'Alle stappen staan al in het project. Er is niets toegevoegd.' });
+        const res = applyPlanImport({ r, project, isNew: !project, makeTasks, dept, start, built }, opt.title);
+        saveAppState();
+        renderAll();
+        return jsonOut({ ok: true, importId: res.importId, projectId: res.project.id, added: res.steps, tasks: res.tasks, skipped: res.skipped, end: res.end, warnings: r.warnings || [], undo: 'In de app: Importeer AI / Claude JSON → Eerdere imports → Ongedaan maken' });
+      } catch (e) {
+        console.warn('JSON-koppeling import mislukt:', e);
+        return jsonFail(e && e.message);
+      }
+    }
+
+    window.TREE11_JSON_API = {
+      getRoadmapJson: getBowlingYogaRoadmapJson,
+      getPlanJson: getPlanJsonForProject,
+      exportStateJson: exportAppStateAsJson,
+      importStateJson: importAppStateFromJsonString,
+      importPlanJson: importAppStateFromJsonString,
+      getSummaryJson: () => jsonOut({
+        ok: true,
+        user: currentUser && currentUser.name ? currentUser.name : '',
+        openTasks: appState.tasks.filter(t => !t.done).length,
+        totalTasks: appState.tasks.length,
+        projects: appState.projects.map(p => ({ id: p.id, title: p.title, room: p.room, steps: p.steps.length, openSteps: p.steps.filter(s => !s.done).length })),
+        inventoryCount: appState.inventory.length,
+        lessonsCount: appState.lessons.length
+      })
+    };
 
     // INIT
     loadAppState();
