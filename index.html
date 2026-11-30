@@ -481,6 +481,9 @@
                 <button onclick="openAddProjectStepModal(activeProjectId)" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
                   + Stap toevoegen
                 </button>
+                <button type="button" id="delete-project-btn" onclick="deleteProject(activeProjectId)" class="px-3.5 min-h-[44px] rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold shadow-sm transition">
+                  🗑️ Project verwijderen
+                </button>
               </div>
             </div>
 
@@ -1649,6 +1652,7 @@
         </div>
       </div>
       <div class="flex gap-2 px-5 py-4 border-t border-slate-100">
+        <button type="button" id="ep-delete-btn" onclick="deleteProject(document.getElementById('ep-id').value)" aria-label="Project verwijderen" title="Project verwijderen" class="min-w-[48px] min-h-[48px] px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold">🗑️</button>
         <button type="button" onclick="closeModal('edit-project-modal')" class="flex-1 min-h-[48px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">Annuleren</button>
         <button type="button" onclick="saveEditedProject()" class="flex-1 min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Opslaan</button>
       </div>
@@ -2234,7 +2238,9 @@
         roster: normalizeRoster(saved && saved.roster),
         cloudConfig: (saved && saved.cloudConfig) ? saved.cloudConfig : { url: '', key: '' },
         updatedAt: (saved && saved.updatedAt) ? saved.updatedAt : '',
-        lessonSeed: (saved && saved.lessonSeed) ? saved.lessonSeed : ''
+        lessonSeed: (saved && saved.lessonSeed) ? saved.lessonSeed : '',
+        // Verwijderde voorbeeldprojecten onthouden, zodat ze na herladen niet terugkomen
+        deletedProjectIds: has('deletedProjectIds') ? saved.deletedProjectIds.filter(x => typeof x === 'string').slice(0, 200) : []
       };
       s.departments = s.departments.map(d => ({ ...d, kind: d.kind === 'locatie' ? 'locatie' : 'afdeling', ...(d.place ? { place: String(d.place).slice(0, 60) } : {}) }));
       if (s.lessonSeed !== LESSON_SEED_VERSION) {
@@ -2246,7 +2252,7 @@
         s.lessonSeed = LESSON_SEED_VERSION;
       }
       DEFAULT_PROJECTS.forEach(defProj => {
-        if (!s.projects.some(p => p.id === defProj.id)) s.projects.push(clone(defProj));
+        if (!s.projects.some(p => p.id === defProj.id) && !s.deletedProjectIds.includes(defProj.id)) s.projects.push(clone(defProj));
       });
       repairLinks(s);
       return s;
@@ -5472,6 +5478,81 @@
       renderAll();
       if (activeProjectId === p.id) renderActiveProjectDetail();
       showToast('Project bijgewerkt');
+    }
+
+    // ==================== PROJECT VERWIJDEREN (MET ONGEDAAN MAKEN) ====================
+    let lastDeletedProject = null; // { project, index, removedTasks, unlinkedTaskIds, wasDefaultMarked }
+    let projectUndoTimer = null;
+    function deleteProject(projId) {
+      const idx = appState.projects.findIndex(x => x.id === projId);
+      if (idx < 0) return;
+      const p = appState.projects[idx];
+      const linked = appState.tasks.filter(t => t.projectId === p.id);
+      const openLinked = linked.filter(t => !t.done);
+      const photos = (p.photos || []).length;
+      const drawing = (p.blueprintShapes || []).length > 0 || !!p.blueprintBgDataUrl;
+      const parts = [`${p.steps.length} ${p.steps.length === 1 ? 'stap' : 'stappen'}`];
+      if (photos) parts.push(`${photos} foto's`);
+      if (drawing) parts.push('de tekening');
+      if (!confirm(`Project "${p.title}" verwijderen?\n\nDit verwijdert ${parts.join(', ')}.\nLeerpunten en afgeronde taken blijven bewaard.\n\nDirect daarna kun je het nog ongedaan maken.`)) return;
+      let removeOpen = false;
+      if (openLinked.length) {
+        removeOpen = confirm(`Dit project heeft ${openLinked.length} open ${openLinked.length === 1 ? 'taak' : 'taken'} in de afdelingen.\n\nOK = deze open taken ook verwijderen\nAnnuleren = laten staan als losse taken`);
+      }
+      const removedTasks = removeOpen ? openLinked.map(clone) : [];
+      const removeIds = new Set(removedTasks.map(t => t.id));
+      const unlinkedTaskIds = linked.filter(t => !removeIds.has(t.id)).map(t => t.id);
+      lastDeletedProject = { project: clone(p), index: idx, removedTasks, unlinkedTaskIds, wasDefaultMarked: false };
+      appState.tasks = appState.tasks.filter(t => !removeIds.has(t.id));
+      appState.tasks.forEach(t => { if (t.projectId === p.id) { delete t.projectId; delete t.stepId; } });
+      appState.projects.splice(idx, 1);
+      if (DEFAULT_PROJECTS.some(d => d.id === p.id) && !appState.deletedProjectIds.includes(p.id)) {
+        appState.deletedProjectIds.push(p.id);
+        lastDeletedProject.wasDefaultMarked = true;
+      }
+      closeModal('edit-project-modal');
+      if (activeProjectId === p.id) closeProjectDetail();
+      saveAppState();
+      renderAll();
+      showProjectUndoBanner(`🗑️ "${p.title}" verwijderd` + (removedTasks.length ? `, met ${removedTasks.length} open ${removedTasks.length === 1 ? 'taak' : 'taken'}` : '') + (unlinkedTaskIds.length ? `. ${unlinkedTaskIds.length} ${unlinkedTaskIds.length === 1 ? 'taak blijft' : 'taken blijven'} als losse taak staan` : '') + '.');
+    }
+    function showProjectUndoBanner(text) {
+      const old = document.getElementById('project-undo-banner'); if (old) old.remove();
+      clearTimeout(projectUndoTimer);
+      const b = document.createElement('div');
+      b.id = 'project-undo-banner';
+      b.setAttribute('role', 'status');
+      b.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] bg-[#2F381A] text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl max-w-[92vw] flex flex-wrap items-center gap-2';
+      b.innerHTML = `<span>${esc(text)}</span>
+        <button type="button" onclick="undoDeleteProject()" class="min-h-[36px] px-3 rounded-lg bg-white text-[#2F381A] font-bold">↩ Ongedaan maken</button>
+        <button type="button" onclick="dismissProjectUndo()" class="min-h-[36px] px-3 rounded-lg bg-white/15 font-bold">OK</button>`;
+      document.body.appendChild(b);
+      projectUndoTimer = setTimeout(dismissProjectUndo, 20000);
+    }
+    function dismissProjectUndo() {
+      const b = document.getElementById('project-undo-banner'); if (b) b.remove();
+      clearTimeout(projectUndoTimer);
+      lastDeletedProject = null; // foto's niet langer in het geheugen houden
+    }
+    function undoDeleteProject() {
+      const d = lastDeletedProject;
+      if (!d) { showToast('Er valt niets meer ongedaan te maken.'); return; }
+      if (appState.projects.some(x => x.id === d.project.id)) { dismissProjectUndo(); return; }
+      appState.projects.splice(Math.min(d.index, appState.projects.length), 0, d.project);
+      const have = new Set(appState.tasks.map(t => t.id));
+      appState.tasks.unshift(...d.removedTasks.filter(t => !have.has(t.id)));
+      // losgekoppelde taken weer aan hun stap hangen
+      d.project.steps.forEach(st => {
+        if (!st.taskId || !d.unlinkedTaskIds.includes(st.taskId)) return;
+        const t = appState.tasks.find(x => x.id === st.taskId);
+        if (t && !t.projectId) { t.projectId = d.project.id; t.stepId = st.id; }
+      });
+      if (d.wasDefaultMarked) appState.deletedProjectIds = appState.deletedProjectIds.filter(x => x !== d.project.id);
+      repairLinks(appState);
+      saveAppState();
+      renderAll();
+      dismissProjectUndo();
+      showToast(`↩ "${d.project.title}" is terug.`);
     }
 
     // Berekent de nieuwe stapdata zonder iets op te slaan
