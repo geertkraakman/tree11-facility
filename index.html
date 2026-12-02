@@ -1379,7 +1379,18 @@
           <input id="es-note" type="text" maxlength="300" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </div>
         <div>
-          <label for="es-dep" class="block text-xs font-bold text-slate-700 mb-1">Afhankelijk van</label>
+          <label for="es-days" class="block text-xs font-bold text-slate-700 mb-1">Duur in werkdagen</label>
+          <input id="es-days" type="number" min="1" max="60" step="1" class="w-28 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
+          <label for="es-after-mode" class="block text-xs font-bold text-slate-700">⛓ Wanneer kan deze stap beginnen?</label>
+          <select id="es-after-mode" onchange="document.getElementById('es-after-list').classList.toggle('hidden', this.value !== 'gekozen')" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+            <option value="vorige">Na de vorige stap in de lijst</option>
+            <option value="gekozen">Als deze stappen klaar zijn (kies hieronder)</option>
+            <option value="geen">Direct, wacht nergens op</option>
+          </select>
+          <div id="es-after-list" class="hidden max-h-52 overflow-y-auto space-y-1 border border-slate-100 rounded-xl p-2 bg-slate-50"></div>
+          <label for="es-dep" class="block text-xs font-bold text-slate-700 pt-1">Afhankelijk van (omschrijving)</label>
           <input id="es-dep" type="text" maxlength="300" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </div>
         <div>
@@ -1753,7 +1764,7 @@
       </div>
       <div class="px-5 py-4 space-y-3 overflow-y-auto">
         <input id="rp-id" type="hidden" />
-        <p class="text-xs text-slate-600">De openstaande stappen worden in hun huidige volgorde achter elkaar gezet (alleen werkdagen). Afgeronde stappen blijven staan.</p>
+        <p class="text-xs text-slate-600">Elke openstaande stap begint zodra de stappen waar hij op wacht (⛓) klaar zijn; stappen zonder koppeling volgen op de vorige. Alleen werkdagen. Afgeronde stappen blijven staan.</p>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="rp-start" class="block text-xs font-bold text-slate-700 mb-1">Nieuwe startdatum</label>
@@ -2009,6 +2020,7 @@
     let selectedDeptFilter = 'ALL';
     let activeProjectId = null;
     let activeProjectSubTab = 'planning';
+    let planCriticalOnly = false; // filter "alleen kritieke pad" in de projectplanning
 
     // Task completion modal state
     let completingTaskId = null;
@@ -3760,23 +3772,65 @@
           <p class="w-full text-[11px] text-purple-900">Heeft een stap een afdeling uit de app (🏷️), dan komt de taak in díe afdeling; anders in de afdeling hierboven.</p>
         </div>`;
       const lessonsBox = projectLessonsHtml(p);
+      // Planning doorrekenen voor weergave: vanaf de vroegste open stapdatum (of vandaag)
+      const openDates = p.steps.filter(s => !s.done && /^\d{4}-\d{2}-\d{2}$/.test(s.date || '')).map(s => s.date).sort();
+      const netStart = openDates[0] && openDates[0] > getLocalTodayIso() ? openDates[0] : getLocalTodayIso();
+      const net = p.steps.length ? planNetwork(p.steps, netStart, 1) : null;
+      const titleOf = new Map(p.steps.map(s => [s.id, s.title]));
+      const storedEnd = p.steps.filter(s => !s.done && /^\d{4}-\d{2}-\d{2}$/.test(s.date || '')).map(s => addWorkdaysIso(nextWorkdayIso(s.date), Math.max(1, Math.round(Number(s.days)) || 1) - 1)).sort().pop() || '';
+      const guessed = p.steps.filter(s => !s.done && s.afterSource === 'volgorde').length;
+      const textNotLinked = p.steps.filter(s => !s.done && !Array.isArray(s.after) && String(s.dependency || '').trim()).length;
+      const planBar = (net && net.openCount) ? `
+        <div class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-sm">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="font-extrabold text-sm text-slate-900">📆 Klaar op ${esc(fmtNlDate(net.endIso))} <span class="font-semibold text-slate-500">• ${net.totalDays} werkdagen${net.totalDays < net.sequentialDays ? ` (achter elkaar ${net.sequentialDays})` : ''}</span></div>
+            ${p.deadline ? (net.endIso > p.deadline ? `<span class="text-xs font-bold text-rose-700">⚠️ ${diffDaysIso(p.deadline, net.endIso)} dgn na de oplevering</span>` : `<span class="text-xs font-bold text-emerald-700">✓ Haalt de oplevering</span>`) : ''}
+          </div>
+          <div class="text-[11px] text-slate-600">🔴 ${net.criticalCount} van ${net.openCount} open ${net.openCount === 1 ? 'stap ligt' : 'stappen liggen'} op het kritieke pad: loopt daar iets uit, dan schuift de oplevering op. De andere stappen hebben speling.${storedEnd && storedEnd !== net.endIso ? ` <strong>De data in de lijst lopen nu tot ${esc(fmtNlDate(storedEnd))}; kies "🔄 Planning herberekenen" om ze bij te werken.</strong>` : ''}</div>
+          ${net.cycles ? '<div class="text-[11px] font-bold text-amber-800">⚠️ Twee of meer stappen wachten op elkaar (kringverwijzing). Pas bij die stappen ⛓ aan.</div>' : ''}
+          ${guessed ? `<div class="text-[11px] font-bold text-amber-800">⚠️ Bij ${guessed} ${guessed === 1 ? 'stap' : 'stappen'} werd de afhankelijkheid niet herkend; die volgen voorlopig de vorige stap (⛓❔). Controleer ze via ✏️.</div>` : ''}
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="planCriticalOnly = !planCriticalOnly; renderActiveProjectDetail()" aria-pressed="${planCriticalOnly}" class="min-h-[44px] px-3.5 rounded-xl border text-xs font-bold ${planCriticalOnly ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-slate-300 bg-white text-slate-700'}">🔴 ${planCriticalOnly ? 'Toon alle stappen' : 'Alleen kritieke pad'}</button>
+            ${textNotLinked ? `<button type="button" onclick="linkProjectDependencies(${jsArg(p.id)})" class="min-h-[44px] px-3.5 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">⛓ Afhankelijkheden koppelen (${textNotLinked})</button>` : ''}
+            <button type="button" onclick="openReplanModal(${jsArg(p.id)})" class="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🔄 Planning herberekenen</button>
+          </div>
+        </div>` : '';
+      const stepPlanHtml = (s) => {
+        const r = net && net.byId.get(s.id);
+        const parts = [];
+        if (r && !r.done) {
+          parts.push(r.critical ? '<span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold">🔴 kritiek</span>' : `<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">speling ${r.slack} ${r.slack === 1 ? 'dag' : 'dgn'}</span>`);
+        }
+        parts.push(`<span>⏱ ${Math.max(1, Math.round(Number(s.days)) || 1)} wd</span>`);
+        if (Array.isArray(s.after)) {
+          const names = s.after.map(id => titleOf.get(id)).filter(Boolean);
+          parts.push(names.length
+            ? `<span title="${esc(names.join(' • '))}">⛓${s.afterSource === 'volgorde' ? '❔' : ''} na: ${esc(names.slice(0, 2).map(t => t.length > 38 ? t.slice(0, 36) + '…' : t).join(' • '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</span>`
+            : '<span>⛓ kan direct starten</span>');
+        }
+        return `<div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${parts.join(' ')}</div>`;
+      };
+      const showStep = (s) => !planCriticalOnly || (net && net.byId.get(s.id) && net.byId.get(s.id).critical);
       if (!p.steps.length) {
         planContainer.innerHTML = deptBar + lessonsBox + `<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nog geen stappen in dit project.</div>`;
       } else {
-        planContainer.innerHTML = deptBar + lessonsBox + phases.map(phase => {
+        planContainer.innerHTML = deptBar + planBar + lessonsBox + phases.map(phase => {
           const phaseSteps = p.steps.filter(s => s.phase === phase);
+          const visible = phaseSteps.filter(showStep);
+          if (!visible.length) return '';
           return `
             <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
               <h4 class="font-extrabold text-xs uppercase tracking-wider text-slate-700 bg-slate-50 px-3 py-1.5 rounded-lg">${esc(phase)}</h4>
               ${phaseLessonsHtml(p, phase)}
-              ${phaseSteps.map(s => `
-                <div class="flex items-start justify-between gap-3 p-2.5 rounded-xl border ${s.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200'}">
+              ${visible.map(s => `
+                <div class="flex items-start justify-between gap-3 p-2.5 rounded-xl border ${s.done ? 'bg-slate-50 border-slate-100 opacity-70' : (net && net.byId.get(s.id) && net.byId.get(s.id).critical ? 'bg-white border-rose-200' : 'bg-white border-slate-200')}">
                   <div class="flex items-start gap-3">
                     <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleProjectStep(${jsArg(p.id)}, ${jsArg(s.id)})" class="mt-1 w-4 h-4 accent-emerald-600 cursor-pointer" />
                     <div>
                       <div class="font-bold text-sm ${s.done ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(s.title)}</div>
                       ${s.note ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 mt-1">💡 ${esc(s.note)}</p>` : ''}
                       <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${stepAssigneeHtml(s)} <span>• 📅 ${esc(s.date)}</span>${s.planDept ? ` <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-bold">🏷️ ${esc(s.planDept)}</span>` : ''}</div>
+                      ${s.done ? '' : stepPlanHtml(s)}
                       ${stepInfoHtml(s)}
                       ${stepTaskHtml(p, s)}
                     </div>
@@ -4256,11 +4310,12 @@
           const k = `${pn}|${st.title}`.toLowerCase();
           if (keys.has(k)) { skipped++; return; }
           keys.add(k);
-          draft.push({ ...st, phase: pn, include: true });
+          draft.push({ ...st, phase: pn, include: true, id: 'tmp-' + draft.length });
         });
       });
+      const links = linkDependencies(draft);
       const end = draft.length ? schedulePlan(draft, startIso) : '';
-      return { draft, skipped, end };
+      return { draft, skipped, end, links };
     }
 
     // Leest het formulier en controleert alles; geeft { r, plan, project, isNew, makeTasks, dept, start, built } of toont een fout
@@ -4289,6 +4344,8 @@
         draft.forEach(d => counts.set(d.phase, (counts.get(d.phase) || 0) + 1));
         const target = f.isNew ? `nieuw project "${document.getElementById('ip-title').value.trim() || f.r.plan.title || 'Geïmporteerd plan'}"` : `bestaand project "${f.project.title}"`;
         const days = draft.reduce((a, d) => a + d.days, 0);
+        const lk = f.built.links || { linked: 0, partial: 0, guessed: 0, none: 0 };
+        const span = draft.length && draft[0].start && end ? countWorkdaysIncl(draft.reduce((a, d) => d.start && d.start < a ? d.start : a, draft[0].start), end) : days;
         const spread = new Map();
         draft.forEach(d => { const k = matchDeptName(d.dept) || f.dept; spread.set(k, (spread.get(k) || 0) + 1); });
         const taskSpread = [...spread].map(([k, n]) => `${n} in ${k}`);
@@ -4296,8 +4353,9 @@
         const roleCount = new Set(draft.filter(d => d.assignee && !teamMemberByName(d.assignee)).map(d => d.assignee.toLowerCase())).size;
         const box = document.getElementById('ip-preview');
         box.innerHTML = `<div class="font-extrabold text-sm">✓ Het plan is geldig</div>
-          <div>${draft.length} ${draft.length === 1 ? 'stap' : 'stappen'} in ${counts.size} ${counts.size === 1 ? 'fase' : 'fases'} (${days} werkdagen), als ${esc(target)}.</div>
-          <div>Planning: ${esc(fmtNlDate(draft[0].start))} tot ${esc(fmtNlDate(end))}.</div>
+          <div>${draft.length} ${draft.length === 1 ? 'stap' : 'stappen'} in ${counts.size} ${counts.size === 1 ? 'fase' : 'fases'}, als ${esc(target)}.</div>
+          <div>📆 Planning: ${esc(fmtNlDate(draft[0].start))} tot ${esc(fmtNlDate(end))}: <strong>${span} werkdagen</strong>${span < days ? ` (achter elkaar zou het ${days} werkdagen zijn; stappen die tegelijk kunnen, lopen parallel)` : ''}.</div>
+          <div>⛓ Afhankelijkheden: ${lk.linked + lk.none} uit de tekst gekoppeld${lk.partial ? `, ${lk.partial} deels` : ''}${lk.guessed ? `, <strong>${lk.guessed} niet herkend</strong> (die volgen voorlopig op de vorige stap; controleer ze na de import)` : ''}.</div>
           <div>${f.makeTasks ? `${draft.length} taken: ${esc(taskSpread.join(', '))}.` : 'Er worden geen taken aangemaakt.'}${skipped ? ` ${skipped} stappen staan al in het project en worden overgeslagen.` : ''}</div>
           <div>👥 Verantwoordelijken: ${teamHits ? `${teamHits} ${teamHits === 1 ? 'stap' : 'stappen'} direct gekoppeld aan je team` : 'geen namen uit je team'}${roleCount ? `, ${roleCount} ${roleCount === 1 ? 'rol' : 'rollen'} extern (later te koppelen met 👥)` : ''}.</div>
           <ul class="list-disc pl-4">${[...counts].map(([ph, n]) => `<li>${esc(ph)}: ${n}</li>`).join('')}</ul>
@@ -4346,9 +4404,11 @@
           };
         }
         const newTasks = [];
+        const idMap = new Map(draft.map((st, i) => [st.id, `ps-${stamp}-${i}`]));
         draft.forEach((st, i) => {
           const step = {
             id: `ps-${stamp}-${i}`, phase: st.phase, title: st.title, date: st.start,
+            ...(Array.isArray(st.after) ? { after: st.after.map(a => idMap.get(a)).filter(Boolean), afterSource: st.afterSource || 'tekst' } : {}),
             assignee: st.assignee || 'Geert', note: '', done: false, days: st.days, importId,
             ...(st.dependency ? { dependency: st.dependency } : {}),
             ...(st.criterion ? { criterion: st.criterion } : {}),
@@ -4438,6 +4498,16 @@
       document.getElementById('es-dep').value = st.dependency || '';
       document.getElementById('es-crit').value = st.criterion || '';
       document.getElementById('es-plandept').value = st.planDept || '';
+      document.getElementById('es-days').value = Math.min(60, Math.max(1, Math.round(Number(st.days)) || 1));
+      const mode = !Array.isArray(st.after) ? 'vorige' : (st.after.length ? 'gekozen' : 'geen');
+      document.getElementById('es-after-mode').value = mode;
+      const others = p.steps.filter(x => x.id !== st.id);
+      const chosen = new Set(Array.isArray(st.after) ? st.after : []);
+      const phasesE = [...new Set(others.map(x => x.phase))];
+      const listEl = document.getElementById('es-after-list');
+      listEl.innerHTML = phasesE.map(ph => `<div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 pt-1">${esc(ph)}</div>` + others.filter(x => x.phase === ph).map(x =>
+        `<label class="flex items-start gap-2 text-xs min-h-[32px] py-0.5"><input type="checkbox" value="${esc(x.id)}" ${chosen.has(x.id) ? 'checked' : ''} class="mt-0.5 w-4 h-4 shrink-0 accent-emerald-600" /><span class="${x.done ? 'text-slate-400 line-through' : 'text-slate-800'}">${esc(x.title)}</span></label>`).join('')).join('');
+      listEl.classList.toggle('hidden', mode !== 'gekozen');
       document.getElementById('es-assignee-list').innerHTML = appState.team.map(m => `<option value="${esc(m.name)}"></option>`).join('');
       const tags = [...new Set(appState.departments.map(d => d.name).concat(p.steps.map(x => x.planDept).filter(Boolean)))];
       document.getElementById('es-plandept-list').innerHTML = tags.map(n => `<option value="${esc(n)}"></option>`).join('');
@@ -4462,6 +4532,16 @@
       if (crit) st.criterion = crit; else delete st.criterion;
       const pd = document.getElementById('es-plandept').value.trim().slice(0, 60);
       if (pd) st.planDept = matchDeptName(pd) || pd; else delete st.planDept;
+      st.days = Math.min(60, Math.max(1, Math.round(Number(document.getElementById('es-days').value)) || 1));
+      const amode = document.getElementById('es-after-mode').value;
+      const prevAfter = JSON.stringify(Array.isArray(st.after) ? st.after : null);
+      if (amode === 'vorige') { delete st.after; delete st.afterSource; }
+      else {
+        const picked = amode === 'geen' ? [] : [...document.querySelectorAll('#es-after-list input[type=checkbox]:checked')].map(c => c.value).filter(id => id !== st.id && p.steps.some(x => x.id === id));
+        if (amode === 'gekozen' && !picked.length) return showToast('Vink minstens één stap aan, of kies "Direct, wacht nergens op".');
+        st.after = picked;
+        if (JSON.stringify(picked) !== prevAfter) st.afterSource = 'hand';
+      }
       const moveTo = matchDeptName(st.planDept);
       // Gekoppelde taak(en) meenemen
       appState.tasks.forEach(t => {
@@ -5471,6 +5551,12 @@
       for (let i = 0; i < n; i++) d = nextWorkdayIso(addDaysIso(d, 1));
       return d;
     }
+    function countWorkdaysIncl(a, b) { // aantal werkdagen van a t/m b
+      if (!a || !b || b < a) return 0;
+      let n = 0, d = nextWorkdayIso(a);
+      while (d <= b && n < 5000) { n++; d = nextWorkdayIso(addDaysIso(d, 1)); }
+      return n;
+    }
     function diffDaysIso(a, b) { // b - a in kalenderdagen
       const p = (x) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x); return Date.UTC(+m[1], +m[2] - 1, +m[3]); };
       return Math.round((p(b) - p(a)) / 86400000);
@@ -5482,18 +5568,156 @@
 
     // Rekent start- en einddatum van alle gekozen stappen achter elkaar uit
     function schedulePlan(draft, startIso) {
-      let cursor = nextWorkdayIso(/^\d{4}-\d{2}-\d{2}$/.test(startIso || '') ? startIso : getLocalTodayIso());
-      let lastEnd = '';
-      draft.forEach(st => {
-        if (!st.include) { st.start = ''; st.end = ''; return; }
-        const days = Math.min(60, Math.max(1, Math.round(Number(st.days)) || 1));
-        st.days = days;
-        st.start = cursor;
-        st.end = addWorkdaysIso(cursor, days - 1);
-        lastEnd = st.end;
-        cursor = nextWorkdayIso(addDaysIso(st.end, 1));
+      const items = draft.filter(st => st.include);
+      draft.forEach(st => { if (!st.include) { st.start = ''; st.end = ''; } });
+      if (!items.length) return '';
+      // Afhankelijkheden die naar weggelaten stappen wijzen tellen niet mee
+      const ids = new Set(items.map(x => x.id).filter(Boolean));
+      const view = items.map(st => ({ ...st, after: Array.isArray(st.after) ? st.after.filter(a => ids.has(a)) : undefined }));
+      const net = planNetwork(view, startIso, 1);
+      items.forEach((st, i) => {
+        const r = net.byIndex[i];
+        st.days = r.days; st.start = r.start; st.end = r.end; st.critical = r.critical; st.slack = r.slack;
       });
-      return lastEnd;
+      return net.endIso;
+    }
+
+    // ==================== PLANNING MET AFHANKELIJKHEDEN (KRITIEKE PAD) ====================
+    // step.after = [stap-id's] waar deze stap op wacht. Zonder 'after' volgt een stap op de vorige stap in de lijst
+    // (zoals vroeger). afterSource: 'hand' = zelf gekozen, 'tekst' = uit de omschrijving gehaald, 'volgorde' = gok.
+    const DEP_STOP = new Set(['geen', 'klaar', 'afgerond', 'gereed', 'beschikbaar', 'aanwezig', 'ontvangen', 'alle', 'voor', 'door', 'naar', 'met', 'van', 'de', 'het', 'een', 'en', 'of', 'op', 'in', 'is', 'zijn', 'wordt', 'worden', 'eerst', 'daarna', 'na', 'nadat', 'zodra', 'als', 'bij', 'om', 'te', 'tot', 'aan', 'uit', 'ook', 'nog', 'stap', 'fase', 'schriftelijk', 'eventueel', 'akkoord', 'eigen', 'risico', 'starten', 'later']);
+    // Woorden vergelijkbaar maken: kleine letters, geen accenten, dubbele klinkers enkel (sloop ~ slopen)
+    function depWords(text) {
+      return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .split(/[^a-z0-9]+/).map(w => w.replace(/([aeou])\1/g, '$1')).filter(w => w.length >= 4);
+    }
+    function depStems(text) {
+      return [...new Set(depWords(text).filter(w => !DEP_STOP.has(w)))];
+    }
+    // Hoe goed past één woord uit de afhankelijkheid bij een lijst woorden van een stap?
+    function depWordScore(word, words) {
+      if (words.includes(word)) return 2;                                        // precies hetzelfde woord
+      // Samengesteld woord (vloerleidingen = vloer + leidingen): hoeveel stapwoorden zitten erin?
+      const parts = words.filter(w => w.length >= 5 && w !== word && word.includes(w)).length;
+      if (parts >= 2) return 1.5;
+      const st = word.slice(0, 6);
+      if (words.some(w => w.includes(word) || (word.length >= 6 && w.includes(st)))) return 1;
+      if (parts === 1 || words.some(w => w.length >= 5 && word.startsWith(w.slice(0, 5)))) return 0.75;
+      return 0;
+    }
+    // Titel telt het zwaarst; het klaar-criterium helpt bij gelijke stand of als de titel niets zegt
+    function depStepScore(word, titleWords, critWords) {
+      const t = depWordScore(word, titleWords), c = depWordScore(word, critWords);
+      if (t > 0) return t + 0.25 * c;
+      return c === 2 ? 1 : c * 0.4;
+    }
+    // Zoekt bij een afhankelijkheidstekst de stappen waar die over gaat. Eerdere stappen eerst; bij gelijke score de dichtstbijzijnde.
+    function matchDependencyText(text, steps, selfIndex) {
+      const raw = String(text || '').trim();
+      if (!raw || /^geen\.?$/i.test(raw)) return { ids: [], matched: true };
+      // "Alle werkzaamheden klaar": wacht op alle losse eindjes ervoor
+      if (/^\s*(alle|al het)\s+(werkzaamheden|werk|stappen|onderdelen)\b/i.test(raw)) {
+        const before = steps.slice(0, selfIndex);
+        const used = new Set();
+        before.forEach(s => (Array.isArray(s.after) ? s.after : []).forEach(a => used.add(a)));
+        before.forEach((s, j) => { if (!Array.isArray(s.after) && j > 0) used.add(before[j - 1].id); });
+        return { ids: before.filter(s => !used.has(s.id)).map(s => s.id), matched: true };
+      }
+      const clauses = raw.split(/\s*(?:,|;|\+|&|\ben\b|\bplus\b|\(|\))\s*/i).map(c => c.trim()).filter(Boolean);
+      const tw = steps.map(s => depWords(s.title));
+      const cw = steps.map(s => depWords(s.criterion));
+      const found = [];
+      let unmatched = 0;
+      clauses.forEach(cl => {
+        const stems = depStems(cl);
+        if (!stems.length) return;
+        const need = Math.max(1, Math.ceil(stems.length * 0.5));
+        const pick = (range) => {
+          let best = -1, bestScore = 0, bestDist = Infinity;
+          range.forEach(j => {
+            let score = 0;
+            stems.forEach(w => { score += depStepScore(w, tw[j], cw[j]); });
+            if (score < need) return;
+            const dist = Math.abs(selfIndex - j);
+            if (score > bestScore || (score === bestScore && dist < bestDist)) { best = j; bestScore = score; bestDist = dist; }
+          });
+          return best;
+        };
+        const earlier = [...Array(selfIndex).keys()];
+        const later = [...Array(steps.length).keys()].filter(j => j > selfIndex);
+        let best = pick(earlier);
+        if (best < 0) best = pick(later);
+        if (best >= 0) { if (!found.includes(steps[best].id)) found.push(steps[best].id); } else unmatched++;
+      });
+      return { ids: found, matched: found.length > 0 && unmatched === 0, partial: found.length > 0 && unmatched > 0 };
+    }
+    // Koppelt afhankelijkheden uit de tekst; zelf gekozen koppelingen ('hand') blijven ongemoeid
+    function linkDependencies(steps) {
+      const stats = { linked: 0, partial: 0, guessed: 0, none: 0 };
+      steps.forEach((s, i) => {
+        if (s.afterSource === 'hand') return;
+        const txt = String(s.dependency || '').trim();
+        if (!txt) { delete s.after; delete s.afterSource; return; } // geen tekst: volgt de vorige stap
+        const m = matchDependencyText(txt, steps, i);
+        if (m.matched) { s.after = m.ids; s.afterSource = 'tekst'; m.ids.length ? stats.linked++ : stats.none++; }
+        else if (m.partial) { s.after = m.ids; s.afterSource = 'tekst'; stats.partial++; }
+        else {
+          const prev = i > 0 ? [steps[i - 1].id] : [];
+          s.after = prev; s.afterSource = 'volgorde'; stats.guessed++;
+        }
+      });
+      return stats;
+    }
+    // Voorgangers van stap i: gekozen koppelingen, of anders de vorige stap in de lijst
+    function stepPreds(steps, i, idIndex) {
+      const s = steps[i];
+      if (Array.isArray(s.after)) return s.after.map(id => idIndex.get(id)).filter(j => j !== undefined && j !== i);
+      return i > 0 ? [i - 1] : [];
+    }
+    // Rekent de planning door in werkdagen: vroegste start, laatste start, speling en kritieke pad
+    function planNetwork(steps, startIso, defaultDays) {
+      const base = nextWorkdayIso(/^\d{4}-\d{2}-\d{2}$/.test(startIso || '') ? startIso : getLocalTodayIso());
+      const dd = Math.min(60, Math.max(1, Math.round(Number(defaultDays)) || 1));
+      const idIndex = new Map(steps.map((s, i) => [s.id, i]));
+      const n = steps.length;
+      const days = steps.map(s => Math.min(60, Math.max(1, Math.round(Number(s.days)) || dd)));
+      const open = steps.map(s => !s.done);
+      const preds = steps.map((s, i) => stepPreds(steps, i, idIndex).filter(j => open[j])); // afgeronde stappen houden niets meer op
+      const es = new Array(n).fill(null), state = new Array(n).fill(0);
+      let cycles = 0;
+      const calc = (i) => {
+        if (state[i] === 2) return es[i];
+        state[i] = 1;
+        let start = 0;
+        preds[i].forEach(j => {
+          if (state[j] === 1) { cycles++; return; } // kringverwijzing: deze koppeling negeren
+          start = Math.max(start, calc(j) + days[j]);
+        });
+        es[i] = start; state[i] = 2;
+        return start;
+      };
+      for (let i = 0; i < n; i++) if (open[i]) calc(i);
+      let endIdx = -1;
+      for (let i = 0; i < n; i++) if (open[i]) endIdx = Math.max(endIdx, es[i] + days[i] - 1);
+      // Achteruit: laatste start zonder dat de oplevering opschuift
+      const succ = Array.from({ length: n }, () => []);
+      for (let i = 0; i < n; i++) if (open[i]) preds[i].forEach(j => { if (es[j] !== null && es[j] + days[j] <= es[i]) succ[j].push(i); });
+      const ls = new Array(n).fill(null);
+      const order = [...Array(n).keys()].filter(i => open[i]).sort((a, b) => es[b] - es[a]);
+      order.forEach(i => {
+        const lf = succ[i].length ? Math.min(...succ[i].map(k => ls[k])) - 1 : endIdx;
+        ls[i] = lf - days[i] + 1;
+      });
+      const dateCache = new Map();
+      const toDate = (k) => { if (!dateCache.has(k)) dateCache.set(k, addWorkdaysIso(base, k)); return dateCache.get(k); };
+      const byIndex = steps.map((s, i) => {
+        if (!open[i]) return { done: true, days: days[i], start: s.date || '', end: '', slack: 0, critical: false };
+        const slack = Math.max(0, ls[i] - es[i]);
+        return { days: days[i], es: es[i], start: toDate(es[i]), end: toDate(es[i] + days[i] - 1), slack, critical: slack === 0 };
+      });
+      const byId = new Map(steps.map((s, i) => [s.id, byIndex[i]]));
+      const openN = open.filter(Boolean).length;
+      return { byIndex, byId, endIso: endIdx >= 0 ? toDate(endIdx) : '', totalDays: endIdx + 1, sequentialDays: days.filter((d, i) => open[i]).reduce((a, d) => a + d, 0), criticalCount: byIndex.filter(r => r.critical).length, openCount: openN, cycles, base };
     }
 
     let planDraft = null;
@@ -5857,20 +6081,27 @@
 
     // Berekent de nieuwe stapdata zonder iets op te slaan
     function computeReplan(p, startIso, defaultDays) {
-      let cursor = nextWorkdayIso(/^\d{4}-\d{2}-\d{2}$/.test(startIso || '') ? startIso : getLocalTodayIso());
-      const dd = Math.min(60, Math.max(1, Math.round(Number(defaultDays)) || 1));
+      // Stappen beginnen zodra alles waar ze op wachten klaar is; zonder koppeling volgen ze de vorige stap
+      const net = planNetwork(p.steps, startIso, defaultDays);
       const out = [];
-      let lastEnd = '';
-      p.steps.forEach(st => {
+      p.steps.forEach((st, i) => {
+        const r = net.byIndex[i];
         if (st.done) return;
-        const days = Math.min(60, Math.max(1, Math.round(Number(st.days)) || dd));
-        const start = cursor;
-        const end = addWorkdaysIso(start, days - 1);
-        out.push({ step: st, start, end, days });
-        lastEnd = end;
-        cursor = nextWorkdayIso(addDaysIso(end, 1));
+        out.push({ step: st, start: r.start, end: r.end, days: r.days, critical: r.critical, slack: r.slack });
       });
-      return { items: out, lastEnd };
+      out.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+      return { items: out, lastEnd: net.endIso, net };
+    }
+
+    function linkProjectDependencies(projId) {
+      const p = appState.projects.find(x => x.id === projId);
+      if (!p) return;
+      const before = JSON.stringify(p.steps.map(s => s.after || null));
+      const stats = linkDependencies(p.steps);
+      if (JSON.stringify(p.steps.map(s => s.after || null)) === before) { showToast('Er viel niets te koppelen.'); return; }
+      saveAppState();
+      renderActiveProjectDetail();
+      showToast(`⛓ ${stats.linked + stats.none} gekoppeld${stats.partial ? `, ${stats.partial} deels` : ''}${stats.guessed ? `, ${stats.guessed} niet herkend (⛓❔)` : ''}. Kies nu "🔄 Planning herberekenen" om de data bij te werken.`);
     }
 
     function openReplanModal(projId) {
@@ -5891,7 +6122,9 @@
       const r = computeReplan(p, document.getElementById('rp-start').value, document.getElementById('rp-days').value);
       if (!r.items.length) { box.innerHTML = '<div class="font-semibold text-slate-600">Alle stappen zijn al afgerond: er is niets te herberekenen.</div>'; return; }
       const first = r.items[0], doneN = p.steps.filter(x => x.done).length;
-      let html = `<div class="font-bold text-slate-900">${r.items.length} openstaande ${r.items.length === 1 ? 'stap' : 'stappen'} • ${fmtNlDate(first.start)} t/m ${fmtNlDate(r.lastEnd)}</div>`;
+      let html = `<div class="font-bold text-slate-900">${r.items.length} openstaande ${r.items.length === 1 ? 'stap' : 'stappen'} • ${fmtNlDate(first.start)} t/m ${fmtNlDate(r.lastEnd)} (${r.net.totalDays} werkdagen)</div>`;
+      if (r.net.totalDays < r.net.sequentialDays) html += `<div class="text-slate-600">Achter elkaar zou het ${r.net.sequentialDays} werkdagen zijn; stappen die tegelijk kunnen, lopen parallel. 🔴 ${r.net.criticalCount} ${r.net.criticalCount === 1 ? 'stap bepaalt' : 'stappen bepalen'} de einddatum.</div>`;
+      if (r.net.cycles) html += `<div class="font-bold text-amber-800">⚠️ Er zit een kringverwijzing in de afhankelijkheden (stappen die op elkaar wachten). Die koppeling is genegeerd; controleer de stappen met ⛓.</div>`;
       if (doneN) html += `<div class="text-slate-600">${doneN} afgeronde ${doneN === 1 ? 'stap blijft' : 'stappen blijven'} ongewijzigd.</div>`;
       if (p.deadline) {
         const over = diffDaysIso(p.deadline, r.lastEnd);
