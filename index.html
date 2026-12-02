@@ -261,8 +261,8 @@
 
           <!-- Desktop: overige acties direct zichtbaar -->
           <div class="hidden sm:flex items-center gap-1.5">
-            <button type="button" onclick="exportBackupJson()" class="px-2.5 py-1.5 t11-iconbtn text-[11px] font-semibold transition">
-              💾 Backup
+            <button type="button" id="header-backup-btn" onclick="exportBackupJson()" class="px-2.5 py-1.5 t11-iconbtn text-[11px] font-semibold transition">
+              💾 Backup<span id="header-backup-dot" class="hidden ml-1 inline-block w-2 h-2 rounded-full bg-amber-400 align-middle" aria-hidden="true"></span>
             </button>
             <label class="px-2.5 py-1.5 t11-iconbtn text-[11px] font-semibold transition cursor-pointer whitespace-nowrap">
               📂 Herstel
@@ -278,6 +278,7 @@
       <!-- Telefoon: uitklapmenu -->
       <div id="header-more-menu" role="menu" class="hidden sm:hidden absolute right-3 top-[58px] w-60 bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-1.5 z-40">
         <button type="button" role="menuitem" onclick="closeHeaderMenu(); exportBackupJson()" class="w-full flex items-center gap-2 text-left px-3.5 min-h-[44px] rounded-xl hover:bg-slate-100 text-sm font-semibold">💾 Backup maken</button>
+        <div id="menu-backup-status" class="px-3.5 pb-2 -mt-1 text-[11px] text-slate-500"></div>
         <label role="menuitem" class="w-full flex items-center gap-2 px-3.5 min-h-[44px] rounded-xl hover:bg-slate-100 text-sm font-semibold cursor-pointer">
           📂 Backup terugzetten
           <input type="file" accept=".json" onchange="importBackupJson(event); closeHeaderMenu()" class="hidden" />
@@ -310,6 +311,7 @@
       <!-- ==================== STARTSCHERM NA INLOGGEN: 8 AFDELINGSTEGELS ==================== -->
       <section id="view-home-tiles" class="hidden max-w-3xl mx-auto">
         <div class="space-y-5">
+          <div id="backup-reminder" class="hidden" role="status"></div>
           <div class="t11-hero">
             <div class="t11-hero-eyebrow"><span class="t11-hero-dot"></span>Locatie overzicht • TREE11</div>
             <h2>Hoofdlocatie</h2>
@@ -1486,6 +1488,25 @@
           <input id="sb-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </div>
       </div>
+      <div id="cloud-auth-box" class="rounded-2xl border border-slate-200 px-3.5 py-3 space-y-2.5">
+        <div class="font-extrabold text-sm text-slate-900">🔐 Inloggen bij de cloud</div>
+        <div id="cloud-auth-status" class="text-xs text-slate-700" role="status"></div>
+        <div id="cloud-auth-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label for="sb-email" class="block text-xs font-bold text-slate-700 mb-1">E-mailadres</label>
+            <input id="sb-email" type="email" autocomplete="username" maxlength="120" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+          <div>
+            <label for="sb-password" class="block text-xs font-bold text-slate-700 mb-1">Wachtwoord</label>
+            <input id="sb-password" type="password" autocomplete="current-password" maxlength="200" onkeydown="if(event.key==='Enter'){event.preventDefault();cloudLogin();}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="cloud-login-btn" onclick="cloudLogin()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">🔐 Inloggen</button>
+          <button type="button" id="cloud-logout-btn" onclick="cloudLogout()" class="hidden min-h-[44px] px-4 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">Uitloggen uit de cloud</button>
+        </div>
+        <p class="text-[11px] text-slate-500">Nodig zodra de beveiliging (RLS) in Supabase aanstaat. Je wachtwoord wordt niet bewaard; alleen een inlogsessie op dit apparaat. Die gaat niet mee in backups of de cloud.</p>
+      </div>
       <div class="flex flex-wrap justify-between gap-2 pt-2">
         <button onclick="pullFromCloud()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">⬇️ Ophalen uit Cloud</button>
         <div class="flex gap-2">
@@ -2318,12 +2339,15 @@
     function saveAppState(pushCloud = true) {
       if (pushCloud) appState.updatedAt = new Date().toISOString();
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        const json = JSON.stringify(appState);
+        lastSavedChars = json.length;
+        localStorage.setItem(STORAGE_KEY, json);
         showStorageWarning(false);
       } catch (e) {
         console.warn('Opslaglimiet bereikt:', e);
         showStorageWarning(true);
       }
+      updateBackupStatus();
       updateCloudBadge();
       const histBadge = document.getElementById('home-history-count');
       if (histBadge) histBadge.textContent = appState.usageHistory.length;
@@ -2352,6 +2376,7 @@
       renderAll();
       // Direct na inloggen tonen we het 8-tegel startscherm van TREE11
       openDepartmentHomeScreen();
+      updateBackupStatus();
     }
 
     function logoutUser() {
@@ -6661,13 +6686,99 @@
     function exportBackupJson() {
       // De Supabase-sleutel hoort niet in een backupbestand
       const { cloudConfig, ...data } = appState;
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const text = JSON.stringify(data, null, 2);
+      const blob = new Blob([text], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `TREE11-backup-${getLocalTodayIso()}.json`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      writeBackupMeta({ at: new Date().toISOString(), snoozeUntil: '' });
+      updateBackupStatus();
+      showToast(`💾 Backup gedownload (${fmtMb(blob.size)}). Bewaar hem buiten deze browser, bijv. in je cloudmap of mail.`);
+    }
+
+    // ---------- Backup-herinnering & opslagmeter ----------
+    // Bewust apart van de app-gegevens: een backup is een bestand op dít apparaat, dus dit hoort niet mee te syncen.
+    const BACKUP_META_KEY = 'tree11_backup_meta_v1';
+    const BACKUP_REMIND_DAYS = 7;
+    const STORAGE_LIMIT_CHARS = 5 * 1024 * 1024; // de meeste browsers: ±5 miljoen tekens per website
+    let lastSavedChars = 0;
+    function readBackupMeta() {
+      try { const m = JSON.parse(localStorage.getItem(BACKUP_META_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; }
+    }
+    function writeBackupMeta(m) {
+      try { localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ at: String(m.at || ''), snoozeUntil: String(m.snoozeUntil || '') })); } catch (e) { /* opslag vol: herinnering blijft dan gewoon staan */ }
+    }
+    function fmtMb(bytes) { return (bytes / (1024 * 1024)).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB'; }
+    function storageUsage() {
+      if (!lastSavedChars) { try { lastSavedChars = (localStorage.getItem(STORAGE_KEY) || '').length; } catch (e) { lastSavedChars = 0; } }
+      return { chars: lastSavedChars, pct: Math.min(100, Math.round(lastSavedChars / STORAGE_LIMIT_CHARS * 100)) };
+    }
+    function photoChars() {
+      let n = 0;
+      appState.projects.forEach(p => { (p.photos || []).forEach(ph => { n += String(ph.dataUrl || '').length; }); n += String(p.blueprintBgDataUrl || '').length; });
+      return n;
+    }
+    function daysSinceBackup() {
+      const at = readBackupMeta().at;
+      const t = at ? new Date(at).getTime() : NaN;
+      return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000);
+    }
+    function backupAgeText(d) {
+      if (d === null) return 'nog nooit';
+      if (d === 0) return 'vandaag';
+      if (d === 1) return 'gisteren';
+      return `${d} dagen geleden`;
+    }
+    function updateBackupStatus() {
+      const d = daysSinceBackup();
+      const use = storageUsage();
+      const due = d === null || d >= BACKUP_REMIND_DAYS;
+      const full = use.pct >= 80;
+      const dot = document.getElementById('header-backup-dot');
+      if (dot) dot.classList.toggle('hidden', !(due || full));
+      const btn = document.getElementById('header-backup-btn');
+      if (btn) btn.title = `Laatste backup: ${backupAgeText(d)} • Opslag: ${use.pct}% gebruikt`;
+      const ms = document.getElementById('menu-backup-status');
+      if (ms) ms.textContent = `Laatste backup: ${backupAgeText(d)} • opslag ${use.pct}% vol`;
+      renderBackupReminder();
+    }
+    function renderBackupReminder() {
+      const box = document.getElementById('backup-reminder');
+      if (!box) return;
+      const d = daysSinceBackup();
+      const use = storageUsage();
+      const meta = readBackupMeta();
+      const snoozed = meta.snoozeUntil && new Date(meta.snoozeUntil).getTime() > Date.now();
+      const due = d === null || d >= BACKUP_REMIND_DAYS;
+      const critical = use.pct >= 90; // dan altijd tonen, ook als 'later' is gekozen
+      const warnStorage = use.pct >= 80;
+      if (!critical && (snoozed || !(due || warnStorage))) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      const photosPct = use.chars ? Math.round(photoChars() / use.chars * 100) : 0;
+      const tone = critical ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-amber-50 border-amber-300 text-amber-900';
+      const lines = [];
+      if (due) lines.push(d === null ? 'Je hebt op dit apparaat nog geen backup gemaakt. Al je gegevens staan alleen in deze browser.' : `Je laatste backup is van ${backupAgeText(d)}.`);
+      if (warnStorage) lines.push(`De opslag van deze browser is voor ${use.pct}% vol${photosPct >= 30 ? ` (foto's en tekeningen zijn ${photosPct}% daarvan)` : ''}. Bij 100% worden wijzigingen niet meer bewaard.`);
+      box.className = `rounded-2xl border ${tone} px-4 py-3 text-xs space-y-2`;
+      box.innerHTML = `<div class="font-extrabold text-sm">${critical ? '⚠️ Opslag bijna vol' : '💾 Tijd voor een backup'}</div>
+        ${lines.map(l => `<div>${esc(l)}</div>`).join('')}
+        <div class="w-full h-2 rounded-full bg-white/70 overflow-hidden" role="progressbar" aria-label="Opslag gebruikt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${use.pct}"><div class="h-full ${use.pct >= 90 ? 'bg-rose-500' : use.pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width:${use.pct}%"></div></div>
+        <div class="text-[11px] opacity-80">Opslag: ±${fmtMb(use.chars)} van ±${fmtMb(STORAGE_LIMIT_CHARS)} • laatste backup: ${esc(backupAgeText(d))}</div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" onclick="exportBackupJson()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white font-bold">💾 Nu backup maken</button>
+          ${critical ? '' : '<button type="button" onclick="snoozeBackupReminder()" class="min-h-[44px] px-4 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold">Morgen herinneren</button>'}
+        </div>`;
+      box.classList.remove('hidden');
+    }
+    function snoozeBackupReminder() {
+      const m = readBackupMeta();
+      m.snoozeUntil = new Date(Date.now() + 86400000).toISOString();
+      writeBackupMeta(m);
+      renderBackupReminder();
     }
 
     function importBackupJson(event) {
@@ -6761,7 +6872,13 @@
       const badge = document.getElementById('cloud-status-badge');
       if (!badge) return;
       const connected = appState.cloudConfig && appState.cloudConfig.url && appState.cloudConfig.key;
-      if (connected && pendingCloud) {
+      if (connected && cloudAuthProblem) {
+        badge.textContent = '🔐 Inloggen nodig';
+        badge.className = 't11-cloud-badge warn';
+      } else if (connected && cloudPushState === 'readonly') {
+        badge.textContent = '👁 Cloud: alleen lezen';
+        badge.className = 't11-cloud-badge ok';
+      } else if (connected && pendingCloud) {
         badge.textContent = '☁️ Cloud-update beschikbaar';
         badge.className = 't11-cloud-badge warn';
       } else if (connected && cloudStatus === 'error') {
@@ -6799,27 +6916,175 @@
         when = isNaN(d.getTime()) ? 'onbekend' : d.toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       }
       const st = !connected ? 'Niet gekoppeld (alleen lokale opslag)' : cloudStatus === 'ok' ? '✅ Verbonden' : cloudStatus === 'error' ? '⚠️ Laatste sync mislukt' : 'Verbonden, nog geen sync in deze sessie';
-      const pushTxt = { pending: 'Wijziging wacht op synchronisatie…', pushing: 'Bezig met synchroniseren…', ok: cloudLastPushAt ? 'Automatisch gesynchroniseerd om ' + clockNl(cloudLastPushAt) : '', deferred: 'Uitgesteld: er staat een venster open of er wordt getypt. Volgt automatisch.', error: '', idle: '' }[cloudPushState] || '';
+      renderCloudAuth();
+      const pushTxt = { readonly: 'Uit: je account mag alleen lezen. Wijzigingen blijven op dit apparaat.', pending: 'Wijziging wacht op synchronisatie…', pushing: 'Bezig met synchroniseren…', ok: cloudLastPushAt ? 'Automatisch gesynchroniseerd om ' + clockNl(cloudLastPushAt) : '', deferred: 'Uitgesteld: er staat een venster open of er wordt getypt. Volgt automatisch.', error: '', idle: '' }[cloudPushState] || '';
       box.innerHTML = `<div><strong>Status:</strong> ${esc(st)}</div><div><strong>Laatste sync:</strong> ${esc(when)}</div>${connected && pushTxt ? `<div><strong>Automatische sync:</strong> ${esc(pushTxt)}</div>` : ''}${pendingCloud ? '<div class="font-bold text-amber-800">Nieuwere cloud-gegevens beschikbaar (zie melding onderin).</div>' : ''}`;
     }
     function openCloudSyncModal() {
       renderCloudStatusBox();
       document.getElementById('sb-url').value = appState.cloudConfig.url || '';
       document.getElementById('sb-key').value = appState.cloudConfig.key || '';
+      document.getElementById('sb-password').value = '';
+      const s = readCloudSession();
+      if (s && s.email) document.getElementById('sb-email').value = s.email;
+      renderCloudAuth();
       document.getElementById('cloud-sync-modal').classList.remove('hidden');
     }
 
     function cloudHeaders(key, extra) {
       const h = Object.assign({ 'apikey': key, 'Content-Type': 'application/json' }, extra || {});
-      if (key.startsWith('eyJ')) h['Authorization'] = `Bearer ${key}`;
+      // Een meegegeven gebruikerstoken (na inloggen) gaat altijd voor de anon key
+      if (key.startsWith('eyJ') && !h['Authorization']) h['Authorization'] = `Bearer ${key}`;
       return h;
+    }
+
+    // ---------- Supabase Auth (inloggen per gebruiker, nodig met RLS) ----------
+    // De sessie staat apart van de app-gegevens: niet in backups, niet in de cloud-rij.
+    const CLOUD_SESSION_KEY = 'tree11_cloud_session_v1';
+    let cloudAuthProblem = '';
+    let cloudRefreshPromise = null;
+    const CLOUD_ROLE_LABEL = { beheerder: 'Beheerder', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
+    function readCloudSession() {
+      try { const s = JSON.parse(localStorage.getItem(CLOUD_SESSION_KEY) || 'null'); return (s && s.access_token && s.refresh_token) ? s : null; } catch (e) { return null; }
+    }
+    function writeCloudSession(s) {
+      try { localStorage.setItem(CLOUD_SESSION_KEY, JSON.stringify(s)); } catch (e) { console.warn('Cloud-sessie niet opgeslagen:', e); }
+    }
+    function clearCloudSession() { try { localStorage.removeItem(CLOUD_SESSION_KEY); } catch (e) {} }
+    function cleanCloudUrl(u) { return String(u || '').trim().replace(/\/+$/, ''); }
+    // Sessie die bij dit Supabase-project hoort, zo nodig vernieuwd. null = niet ingelogd.
+    async function ensureCloudSession(url, key) {
+      const s = readCloudSession();
+      if (!s || s.url !== url) return null;
+      if ((Number(s.expires_at) || 0) * 1000 - Date.now() > 60000) return s;
+      if (!cloudRefreshPromise) {
+        cloudRefreshPromise = (async () => {
+          try {
+            const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+              method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refresh_token: s.refresh_token })
+            });
+            if (res.status === 400 || res.status === 401 || res.status === 403) {
+              clearCloudSession();
+              cloudAuthProblem = 'Je cloud-inlog is verlopen. Log opnieuw in bij Cloud Sync.';
+              return null;
+            }
+            if (!res.ok) return s; // tijdelijk probleem: probeer het met de huidige sessie
+            const d = await res.json();
+            const ns = { ...s, access_token: d.access_token, refresh_token: d.refresh_token || s.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (Number(d.expires_in) || 3600) };
+            writeCloudSession(ns);
+            return ns;
+          } catch (e) {
+            return s; // geen netwerk: niets weggooien
+          } finally {
+            setTimeout(() => { cloudRefreshPromise = null; }, 0);
+          }
+        })();
+      }
+      return cloudRefreshPromise;
+    }
+    async function cloudAuthHeaders(url, key, extra) {
+      const h = cloudHeaders(key, extra);
+      const s = await ensureCloudSession(url, key);
+      if (s) h['Authorization'] = `Bearer ${s.access_token}`;
+      return h;
+    }
+    function cloudHttpError(status, text) {
+      const e = new Error(`HTTP ${status}: ${text || 'Onbekende fout'}`);
+      e.status = status;
+      if (status === 401 || status === 403) {
+        cloudAuthProblem = readCloudSession()
+          ? 'Geen toegang met dit account. Vraag de beheerder om je toe te voegen als lid.'
+          : 'De cloud vraagt om in te loggen. Log in bij Cloud Sync.';
+      }
+      return e;
+    }
+    function cloudReadOnly() { const s = readCloudSession(); return !!(s && s.role === 'aannemer'); }
+    async function fetchCloudRole(url, key, s) {
+      try {
+        const res = await fetch(`${url}/rest/v1/tree11_members?select=role&user_id=eq.${encodeURIComponent(s.user_id)}`, { headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) });
+        if (!res.ok) return '';
+        const rows = await res.json();
+        return Array.isArray(rows) && rows[0] && CLOUD_ROLE_LABEL[rows[0].role] ? rows[0].role : '';
+      } catch (e) { return ''; }
+    }
+    function renderCloudAuth() {
+      const st = document.getElementById('cloud-auth-status');
+      if (!st) return;
+      const s = readCloudSession();
+      const url = cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url);
+      const on = !!(s && s.url === url);
+      document.getElementById('cloud-auth-form').classList.toggle('hidden', on);
+      document.getElementById('cloud-login-btn').classList.toggle('hidden', on);
+      document.getElementById('cloud-logout-btn').classList.toggle('hidden', !on);
+      st.innerHTML = on
+        ? `✅ Ingelogd als <strong>${esc(s.email || '')}</strong> • rol: <strong>${esc(CLOUD_ROLE_LABEL[s.role] || 'nog geen lid')}</strong>${s.role ? '' : '<div class="text-[11px] text-slate-500 mt-1">Zolang het beveiligingsscript nog niet draait is dat normaal. Daarna: laat de beheerder je toevoegen.</div>'}`
+        : (cloudAuthProblem ? `<span class="font-bold text-rose-700">${esc(cloudAuthProblem)}</span>` : 'Niet ingelogd.');
+    }
+    async function cloudLogin() {
+      const url = cleanCloudUrl(document.getElementById('sb-url').value);
+      const key = document.getElementById('sb-key').value.trim();
+      const email = document.getElementById('sb-email').value.trim();
+      const pw = document.getElementById('sb-password').value;
+      const st = document.getElementById('cloud-auth-status');
+      if (!url || !key) { st.innerHTML = '<span class="font-bold text-rose-700">Vul eerst de Supabase URL en de anon key in.</span>'; return; }
+      if (!/^https:\/\/[^\s/]+/.test(url)) { st.innerHTML = '<span class="font-bold text-rose-700">De URL moet beginnen met https://</span>'; return; }
+      if (!email || !pw) { st.innerHTML = '<span class="font-bold text-rose-700">Vul je e-mailadres en wachtwoord in.</span>'; return; }
+      const btn = document.getElementById('cloud-login-btn');
+      btn.disabled = true; btn.textContent = 'Bezig…';
+      try {
+        const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+          method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pw })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.access_token) {
+          const msg = /invalid login credentials/i.test(d.error_description || d.msg || d.message || '') ? 'E-mailadres of wachtwoord klopt niet.'
+            : /email not confirmed/i.test(d.error_description || d.msg || d.message || '') ? 'Dit e-mailadres is nog niet bevestigd in Supabase.'
+            : `Inloggen mislukt (${res.status}). ${String(d.error_description || d.msg || d.message || '').slice(0, 160)}`;
+          st.innerHTML = `<span class="font-bold text-rose-700">${esc(msg)}</span>`;
+          return;
+        }
+        const s = {
+          url, email: (d.user && d.user.email) || email, user_id: d.user && d.user.id,
+          access_token: d.access_token, refresh_token: d.refresh_token,
+          expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (Number(d.expires_in) || 3600), role: ''
+        };
+        s.role = await fetchCloudRole(url, key, s);
+        writeCloudSession(s);
+        cloudAuthProblem = '';
+        appState.cloudConfig = { url, key };
+        saveAppState(false);
+        document.getElementById('sb-password').value = '';
+        renderCloudAuth();
+        updateCloudBadge();
+        showToast(`🔐 Ingelogd als ${s.email}${s.role ? ' (' + CLOUD_ROLE_LABEL[s.role] + ')' : ''}`);
+        syncOnStartup();
+      } catch (e) {
+        st.innerHTML = `<span class="font-bold text-rose-700">${esc('Geen verbinding met Supabase: ' + (e && e.message || e))}</span>`;
+      } finally {
+        btn.disabled = false; btn.textContent = '🔐 Inloggen';
+        document.getElementById('sb-password').value = '';
+      }
+    }
+    async function cloudLogout() {
+      const s = readCloudSession();
+      const key = (appState.cloudConfig && appState.cloudConfig.key) || '';
+      if (s && s.url && key) {
+        try { await fetch(`${s.url}/auth/v1/logout`, { method: 'POST', headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) }); } catch (e) { /* lokaal uitloggen gaat altijd door */ }
+      }
+      clearCloudSession();
+      cloudAuthProblem = '';
+      renderCloudAuth();
+      updateCloudBadge();
+      showToast('Uitgelogd uit de cloud. Je lokale gegevens blijven staan.');
     }
 
     // Haalt de cloud-rij op. metaOnly = alleen het tijdstip van de laatste wijziging (licht)
     async function fetchCloudRow(url, key, metaOnly) {
       const select = encodeURIComponent(metaOnly ? 'updatedAt:payload->>updatedAt' : 'payload');
-      const res = await fetch(`${url}/rest/v1/tree11_state?id=eq.main&select=${select}`, { headers: cloudHeaders(key) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text() || 'Onbekende fout'}`);
+      const res = await fetch(`${url}/rest/v1/tree11_state?id=eq.main&select=${select}`, { headers: await cloudAuthHeaders(url, key) });
+      if (!res.ok) throw cloudHttpError(res.status, await res.text());
       const rows = await res.json();
       if (!Array.isArray(rows) || !rows[0]) return null;
       return metaOnly ? { updatedAt: rows[0].updatedAt || '' } : { payload: rows[0].payload, updatedAt: (rows[0].payload && rows[0].payload.updatedAt) || '' };
@@ -6855,6 +7120,13 @@
       const cleanUrl = (cfg.url || '').trim().replace(/\/+$/, '');
       const cleanKey = (cfg.key || '').trim();
       if (!cleanUrl || !cleanKey) return;
+      // Aannemers mogen lezen maar niet schrijven: lokale wijzigingen blijven lokaal
+      if (cloudReadOnly()) {
+        cloudPushState = 'readonly';
+        updateCloudBadge();
+        if (showAlert) alert('Je bent ingelogd als aannemer: je kunt cloud-gegevens bekijken, maar niet wijzigen.');
+        return;
+      }
       if (cloudPushing) { cloudPushQueued = true; return; }
       cloudPushing = true;
       cloudPushState = 'pushing';
@@ -6895,14 +7167,14 @@
 
         const res = await fetch(`${cleanUrl}/rest/v1/tree11_state`, {
           method: 'POST',
-          headers: cloudHeaders(cleanKey, { 'Prefer': 'resolution=merge-duplicates' }),
+          headers: await cloudAuthHeaders(cleanUrl, cleanKey, { 'Prefer': 'resolution=merge-duplicates' }),
           body: JSON.stringify({ id: 'main', payload })
         });
         if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`HTTP ${res.status}: ${errText || 'Onbekende fout'}`);
+          throw cloudHttpError(res.status, await res.text());
         }
         setLastSync(payload.updatedAt);
+        cloudAuthProblem = '';
         cloudStatus = 'ok';
         cloudPushState = 'ok';
         cloudLastPushAt = new Date().toISOString();
@@ -6911,7 +7183,7 @@
         cloudStatus = 'error';
         cloudPushState = 'error';
         console.warn('Cloud-sync mislukt:', err);
-        if (showAlert) alert(`Synchronisatie mislukt: ${err.message}`);
+        if (showAlert) alert(cloudAuthProblem && (err.status === 401 || err.status === 403) ? cloudAuthProblem : `Synchronisatie mislukt: ${err.message}`);
       } finally {
         cloudPushing = false;
         updateCloudBadge();
@@ -6926,15 +7198,16 @@
       try {
         const row = await fetchCloudRow(url, key, false);
         if (!row || !row.payload) return alert('Nog geen opgeslagen gegevens gevonden in de Cloud.');
-        if (!confirm('Je lokale gegevens vervangen door de cloud-versie?')) return;
+        if (!confirm('Je lokale gegevens vervangen door de cloud-versie?\n\nTip: maak eerst een backup (💾) als je twijfelt.')) return;
         appState.cloudConfig = { url, key };
         applyRemotePayload(row.payload);
         cloudStatus = 'ok';
+        cloudAuthProblem = '';
         updateCloudBadge();
         closeModal('cloud-sync-modal');
         alert('Laatste gegevens uit de Cloud opgehaald!');
       } catch (e) {
-        alert(`Ophalen uit Cloud mislukt: ${e.message}`);
+        alert(cloudAuthProblem && (e.status === 401 || e.status === 403) ? cloudAuthProblem : `Ophalen uit Cloud mislukt: ${e.message}`);
       }
     }
 
@@ -6945,8 +7218,14 @@
       const key = (cfg.key || '').trim();
       if (!url || !key) return;
       try {
+        const sess = await ensureCloudSession(url, key);
+        if (sess) {
+          const role = await fetchCloudRole(url, key, sess);
+          if (role !== sess.role) { const cur = readCloudSession(); if (cur) { cur.role = role; writeCloudSession(cur); } renderCloudAuth(); }
+        }
         const row = await fetchCloudRow(url, key, false);
-        if (!row || !row.payload) return;
+        cloudAuthProblem = '';
+        if (!row || !row.payload) { cloudStatus = 'ok'; updateCloudBadge(); return; }
         const lastSync = getLastSync();
         const localDirty = (appState.updatedAt || '') > lastSync;
         if (row.updatedAt && row.updatedAt > lastSync) {
