@@ -175,6 +175,10 @@
       [id$="-modal"] input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]) { min-height: 44px; }
       [id$="-modal"] input[type=checkbox] { width: 22px; height: 22px; }
       #project-subview-blueprint button, #project-subview-blueprint label { min-height: 44px; }
+      /* Ook op de hoofdschermen: elke knop minstens 44px hoog, icoonknoppen ook 44px breed */
+      #main-app button, #main-app select, #main-app label.cursor-pointer { min-height: 44px; }
+      #main-app button[aria-label] { min-width: 44px; }
+      #main-app input[type=checkbox], #main-app input[type=radio] { width: 22px; height: 22px; }
     }
   </style>
 </head>
@@ -790,6 +794,7 @@
             <button type="button" onclick="copyReorderList()" class="min-h-[40px] px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700">📋 Kopieer bestellijst</button>
           </div>
         </div>
+        <input id="inv-search" type="search" oninput="renderInventoryAndHistoryModal()" placeholder="🔍 Zoek in voorraad (naam of eenheid)…" aria-label="Zoek in voorraad" maxlength="60" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
         <div id="inventory-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
 
@@ -2352,6 +2357,7 @@
       const histBadge = document.getElementById('home-history-count');
       if (histBadge) histBadge.textContent = appState.usageHistory.length;
       if (pushCloud && appState.cloudConfig && appState.cloudConfig.url && appState.cloudConfig.key) {
+        if (cloudReadOnly()) showReadOnlyNotice();
         scheduleCloudPush();
       }
     }
@@ -3242,8 +3248,10 @@
       const homeBadge = document.getElementById('home-reorder-badge');
       if (homeBadge) homeBadge.textContent = reorderN ? ` • ⚠️ ${reorderN} te bestellen` : '';
 
-      const shown = invOnlyReorder ? appState.inventory.filter(needsReorder) : appState.inventory;
-      invContainer.innerHTML = shown.map(i => {
+      const invQ = ((document.getElementById('inv-search') || {}).value || '').trim().toLowerCase();
+      const shown = (invOnlyReorder ? appState.inventory.filter(needsReorder) : appState.inventory)
+        .filter(i => !invQ || `${i.name} ${i.unit}`.toLowerCase().includes(invQ));
+      invContainer.innerHTML = (shown.length ? '' : `<div class="sm:col-span-2 text-xs text-slate-500 bg-white border border-slate-200 rounded-2xl p-4 text-center">${invQ ? `Niets gevonden voor “${esc(invQ)}”.` : invOnlyReorder ? 'Niets te bestellen.' : 'Nog geen voorraad.'}</div>`) + shown.map(i => {
         const low = needsReorder(i);
         const hasMin = i.minQty !== undefined && i.minQty !== null && i.minQty !== '';
         return `
@@ -3679,7 +3687,7 @@
                     <button type="button" onclick="moveProjectStep(${jsArg(p.id)}, ${jsArg(s.id)}, -1)" ${phaseSteps[0] === s ? 'disabled' : ''} aria-label="Stap omhoog" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-slate-900 text-xs font-bold disabled:opacity-30">↑</button>
                     <button type="button" onclick="moveProjectStep(${jsArg(p.id)}, ${jsArg(s.id)}, 1)" ${phaseSteps[phaseSteps.length - 1] === s ? 'disabled' : ''} aria-label="Stap omlaag" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-slate-900 text-xs font-bold disabled:opacity-30">↓</button>
                     <button type="button" onclick="openEditStepModal(${jsArg(p.id)}, ${jsArg(s.id)})" aria-label="Stap bewerken" class="min-w-[36px] min-h-[36px] text-slate-500 hover:text-emerald-700 text-xs font-bold">✏️</button>
-                    <button type="button" onclick="deleteProjectStep(${jsArg(p.id)}, ${jsArg(s.id)})" aria-label="Stap verwijderen" class="min-w-[36px] min-h-[36px] text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+                    <button type="button" onclick="deleteProjectStep(${jsArg(p.id)}, ${jsArg(s.id)})" aria-label="Stap verwijderen" class="min-w-[44px] min-h-[44px] text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
                   </div>
                 </div>
               `).join('')}
@@ -3694,11 +3702,11 @@
       } else {
         photosGrid.innerHTML = p.photos.map(ph => `
           <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col">
-            <img src="${esc(safeImgSrc(ph.dataUrl))}" onclick="openLightbox(this.src)" class="w-full h-48 object-cover cursor-zoom-in bg-slate-100" />
+            ${photoImgHtml(ph, 'w-full h-48 object-cover cursor-zoom-in bg-slate-100', 'onclick="openLightbox(this.src)"')}
             <div class="p-3.5 flex-1 flex flex-col justify-between">
               <p class="text-xs font-semibold text-slate-800">${esc(ph.caption || 'Projectfoto')}</p>
               <div class="flex justify-between items-center text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100">
-                <span>📅 ${esc(ph.date || '')}</span>
+                <span>📅 ${esc(ph.date || '')}${ph.path ? ' • ☁️' : ''}</span>
                 <button onclick="deleteProjectPhoto(${jsArg(p.id)}, ${jsArg(ph.id)})" class="text-rose-500 hover:underline font-bold">Verwijderen</button>
               </div>
             </div>
@@ -4389,6 +4397,9 @@
       const p = appState.projects.find(x => x.id === projId);
       if (p) {
         const step = p.steps.find(x => x.id === stepId);
+        if (!step) return;
+        const hasTask = appState.tasks.some(t => t.projectId === projId && (t.stepId === stepId || step.taskId === t.id));
+        if (!confirm(`Stap "${String(step.title || '').slice(0, 120)}" verwijderen?` + (hasTask ? '\n\nDe bijbehorende taak blijft staan als losse taak.' : '') + '\n\nDit kun je niet ongedaan maken.')) return;
         let unlinked = 0;
         appState.tasks.forEach(t => {
           if (t.projectId === projId && (t.stepId === stepId || (step && step.taskId === t.id))) { delete t.projectId; delete t.stepId; unlinked++; }
@@ -4485,8 +4496,9 @@
       const bgBytes = dataUrlBytes(p.blueprintBgDataUrl);
       const u = storageUsage();
       const tone = u.pct >= 85 ? 'text-rose-700' : u.pct >= 60 ? 'text-amber-700' : 'text-slate-500';
+      const inCloud = photos.filter(ph => ph.path).length;
       const own = what === 'photos'
-        ? `📷 ${photos.length} ${photos.length === 1 ? 'foto' : "foto's"} • ${fmtBytes(photoBytes)}`
+        ? `📷 ${photos.length} ${photos.length === 1 ? 'foto' : "foto's"}` + (inCloud ? ` • ☁️ ${inCloud} in de cloud` : '') + (photos.length - inCloud ? ` • ${photos.length - inCloud} lokaal (${fmtBytes(photoBytes)})` : '')
         : `🖼️ Achtergrond: ${p.blueprintBgDataUrl ? fmtBytes(bgBytes) : 'geen'}`;
       return `${esc(own)} • <span class="${tone}">💾 App-opslag: ${esc(u.text)}${u.pct >= 60 ? ' — maak ruimte of download een backup' : ''}</span>`;
     }
@@ -4639,16 +4651,170 @@
       renderTasks();
       renderActiveProjectDetail();
       renderHome8Tiles();
+      if (pendingPhotoItems.length || (p.photos || []).some(ph => ph.dataUrl && !ph.path)) uploadPendingPhotos(true);
     }
 
     function deleteProjectPhoto(projId, photoId) {
       const p = appState.projects.find(x => x.id === projId);
       if (p) {
+        const ph = p.photos.find(x => x.id === photoId);
+        if (ph && ph.path && !confirm('Deze foto verwijderen? Hij staat in de cloud en is daarna echt weg.')) return;
         p.photos = p.photos.filter(x => x.id !== photoId);
         saveAppState();
         renderActiveProjectDetail();
+        if (ph && ph.path) deleteCloudPhotos([ph.path]);
       }
     }
+
+    // ==================== FOTO'S IN SUPABASE STORAGE (PRIVÉ BUCKET) ====================
+    // Nieuwe en bestaande foto's gaan naar de bucket zodra je bent ingelogd als beheerder of medewerker.
+    // Daarna staat in de app-gegevens alleen nog het pad (ph.path); de foto zelf wordt bij het tonen opgehaald.
+    // Zonder inlog of verbinding blijft een foto gewoon lokaal (ph.dataUrl) en wordt hij later alsnog verplaatst.
+    const PHOTO_BUCKET = 'tree11-photos';
+    const PHOTO_PATH_RE = /^projects\/[A-Za-z0-9._-]{1,80}\/[A-Za-z0-9._-]{1,80}\.(jpg|png|webp)$/;
+    const cloudPhotoCache = new Map(); // pad -> Promise<blob-URL>
+    let photoUploadRunning = false;
+    function safePhotoPath(path) { return PHOTO_PATH_RE.test(String(path || '')) ? String(path) : ''; }
+    function cloudPhotoReady() {
+      const cfg = appState.cloudConfig || {};
+      const url = cleanCloudUrl(cfg.url), key = String(cfg.key || '').trim();
+      const s = readCloudSession();
+      if (!url || !key || !s || s.url !== url) return null;
+      return { url, key, canWrite: s.role === 'beheerder' || s.role === 'medewerker', canDelete: s.role === 'beheerder' };
+    }
+    function photoStorageUrl(base, path, mode) {
+      const enc = path.split('/').map(encodeURIComponent).join('/');
+      return `${base}/storage/v1/object/${mode ? mode + '/' : ''}${PHOTO_BUCKET}/${enc}`;
+    }
+    // Bron voor een <img>: lokale foto, of een al opgehaalde cloudfoto. Anders '' (dan volgt laden).
+    function photoSrc(ph) {
+      const local = safeImgSrc(ph && ph.dataUrl);
+      if (local) return local;
+      const path = safePhotoPath(ph && ph.path);
+      const hit = path && cloudPhotoCache.get(path);
+      return hit && hit.resolved ? hit.resolved : '';
+    }
+    function loadCloudPhoto(path) {
+      path = safePhotoPath(path);
+      if (!path) return Promise.reject(new Error('Ongeldig fotopad'));
+      if (cloudPhotoCache.has(path)) return cloudPhotoCache.get(path);
+      const ready = cloudPhotoReady();
+      if (!ready) return Promise.reject(new Error('login'));
+      const pr = (async () => {
+        const headers = await cloudAuthHeaders(ready.url, ready.key);
+        delete headers['Content-Type'];
+        const res = await fetch(photoStorageUrl(ready.url, path, 'authenticated'), { headers });
+        if (!res.ok) throw cloudHttpError(res.status, await res.text().catch(() => ''));
+        const blob = await res.blob();
+        if (!/^image\//.test(blob.type || 'image/jpeg')) throw new Error('Geen afbeelding ontvangen');
+        const u = URL.createObjectURL(blob);
+        pr.resolved = u;
+        return u;
+      })();
+      cloudPhotoCache.set(path, pr);
+      pr.catch(() => cloudPhotoCache.delete(path)); // later opnieuw proberen
+      return pr;
+    }
+    // Vult elke wachtende foto op het scherm (img[data-photo-path] zonder src)
+    function hydrateCloudPhotos(root) {
+      (root || document).querySelectorAll('img[data-photo-path]:not([src])').forEach(img => {
+        if (img.dataset.loading) return;
+        img.dataset.loading = '1';
+        const wait = img.nextElementSibling && img.nextElementSibling.hasAttribute('data-photo-wait') ? img.nextElementSibling : null;
+        loadCloudPhoto(img.dataset.photoPath).then(u => {
+          img.onload = () => { img.classList.remove('hidden'); if (wait) wait.remove(); };
+          img.src = u;
+        }).catch(e => {
+          delete img.dataset.loading;
+          if (wait) wait.textContent = (e && e.message === 'login') ? '🔒 Log in bij ☁️ Cloud Sync om deze foto te zien' : '⚠️ Foto kon niet worden geladen';
+        });
+      });
+    }
+    // HTML voor een foto: direct tonen als hij er is, anders een wachtvak dat zichzelf vult
+    function photoImgHtml(ph, imgClass, extraAttrs) {
+      const src = photoSrc(ph);
+      const alt = esc(ph.caption || 'Projectfoto');
+      if (src) return `<img src="${esc(src)}" alt="${alt}" class="${imgClass}" ${extraAttrs || ''} />`;
+      const path = safePhotoPath(ph.path);
+      if (!path) return `<div class="${imgClass} flex items-center justify-center text-xs text-slate-400 bg-slate-100">Foto ontbreekt</div>`;
+      return `<img data-photo-path="${esc(path)}" alt="${alt}" class="${imgClass} hidden" ${extraAttrs || ''} /><div data-photo-wait class="${imgClass} flex items-center justify-center text-center px-3 text-xs text-slate-500 bg-slate-100">☁️ Foto laden…</div>`;
+    }
+    function dataUrlToBlob(dataUrl) {
+      const m = /^data:(image\/(?:png|jpe?g|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
+      if (!m) return null;
+      const bin = atob(m[2]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: m[1] === 'image/jpg' ? 'image/jpeg' : m[1] });
+    }
+    function cleanIdPart(s) { return String(s || '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'x'; }
+    // Verplaatst alle lokale foto's naar de bucket. Veilig om vaak aan te roepen.
+    async function uploadPendingPhotos(silent) {
+      if (photoUploadRunning) return;
+      const ready = cloudPhotoReady();
+      if (!ready || !ready.canWrite || !navigator.onLine) return;
+      const todo = [];
+      appState.projects.forEach(p => (p.photos || []).forEach(ph => { if (safeImgSrc(ph.dataUrl) && !ph.path) todo.push({ p, ph }); }));
+      if (!todo.length) return;
+      photoUploadRunning = true;
+      let moved = 0, failed = 0;
+      try {
+        for (const { p, ph } of todo) {
+          const blob = dataUrlToBlob(ph.dataUrl);
+          if (!blob) { failed++; continue; }
+          const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+          const path = `projects/${cleanIdPart(p.id)}/${cleanIdPart(ph.id)}.${ext}`;
+          try {
+            const headers = await cloudAuthHeaders(ready.url, ready.key, { 'Content-Type': blob.type, 'x-upsert': 'false', 'cache-control': '31536000' });
+            const res = await fetch(photoStorageUrl(ready.url, path), { method: 'POST', headers, body: blob });
+            const txt = res.ok ? '' : await res.text().catch(() => '');
+            // 409 = staat er al (eerdere poging die niet is afgerond): dan is hij veilig
+            if (!res.ok && !(res.status === 409 || /already exists|Duplicate/i.test(txt))) { failed++; if (res.status === 401 || res.status === 403) { cloudHttpError(res.status, txt); break; } continue; }
+            // Pas na een geslaagde upload de lokale kopie weghalen (zelfde foto nog aanwezig?)
+            const still = (p.photos || []).find(x => x.id === ph.id);
+            if (!still) continue;
+            const u = URL.createObjectURL(blob);
+            const pr = Promise.resolve(u); pr.resolved = u;
+            cloudPhotoCache.set(path, pr);
+            still.path = path;
+            still.bytes = blob.size;
+            delete still.dataUrl;
+            moved++;
+          } catch (e) {
+            failed++;
+            if (!navigator.onLine) break;
+          }
+        }
+      } finally {
+        photoUploadRunning = false;
+      }
+      if (moved) {
+        saveAppState();
+        renderAll();
+        if (activeProjectId) renderActiveProjectDetail();
+        if (!silent || moved > 1) showToast(`☁️ ${moved} ${moved === 1 ? 'foto' : "foto's"} veilig naar de cloud verplaatst` + (failed ? ` (${failed} lukte nog niet, volgt later)` : ''));
+      } else if (failed && !silent) {
+        showToast(`⚠️ ${failed} ${failed === 1 ? 'foto kon' : "foto's konden"} nog niet naar de cloud. Ze blijven lokaal bewaard en worden later opnieuw geprobeerd.`);
+      }
+    }
+    // Verwijdert foto's uit de bucket (alleen een beheerder mag dat; anders blijven ze staan)
+    async function deleteCloudPhotos(paths) {
+      const list = (paths || []).map(safePhotoPath).filter(Boolean);
+      const ready = cloudPhotoReady();
+      if (!list.length || !ready || !ready.canDelete) return;
+      try {
+        await fetch(`${ready.url}/storage/v1/object/${PHOTO_BUCKET}`, {
+          method: 'DELETE',
+          headers: await cloudAuthHeaders(ready.url, ready.key),
+          body: JSON.stringify({ prefixes: list })
+        });
+        list.forEach(pth => { const c = cloudPhotoCache.get(pth); if (c && c.resolved) URL.revokeObjectURL(c.resolved); cloudPhotoCache.delete(pth); });
+      } catch (e) { console.warn('Cloudfoto verwijderen mislukt:', e); }
+    }
+    // Nieuwe foto-elementen op het scherm automatisch vullen, waar ze ook getekend worden
+    new MutationObserver(muts => {
+      if (muts.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('img[data-photo-path]') || n.querySelector('img[data-photo-path]'))))) hydrateCloudPhotos();
+    }).observe(document.documentElement, { childList: true, subtree: true });
 
     function openLightbox(src) {
       document.getElementById('lightbox-img').src = src;
@@ -5430,9 +5596,15 @@
 
 
     // ==================== PRINT / PDF VAN HET PROJECTDOSSIER ====================
-    function printProject(projId) {
+    async function printProject(projId) {
       const p = appState.projects.find(x => x.id === projId);
       if (!p) return;
+      // Cloudfoto's eerst ophalen, anders staan ze leeg op papier
+      const needs = (p.photos || []).slice(0, 12).filter(ph => !photoSrc(ph) && safePhotoPath(ph.path));
+      if (needs.length) {
+        showToast("☁️ Foto's ophalen voor de afdruk…");
+        await Promise.all(needs.map(ph => loadCloudPhoto(ph.path).catch(() => '')));
+      }
       const total = p.steps.length, done = p.steps.filter(x => x.done).length;
       const pct = total ? Math.round(done / total * 100) : 0;
       const phases = [...new Set(p.steps.map(x => x.phase))];
@@ -5461,7 +5633,7 @@
         ${risks.length ? risks.map(r => `<div class="ps-risk"><span class="ps-box">${r.checked ? '☑' : '☐'}</span> <strong>${esc(r.title)}</strong>${r.action ? `<div class="ps-note">Eis / afspraak: ${esc(r.action)}</div>` : ''}</div>`).join('') : '<p>Geen risico\'s vastgelegd.</p>'}
         <h2>Bouwtekening</h2>
         <p>${(p.blueprintShapes && p.blueprintShapes.length) || p.blueprintBgDataUrl ? `Aanwezig: ${p.blueprintShapes ? p.blueprintShapes.length : 0} getekende ${(p.blueprintShapes || []).length === 1 ? 'vorm' : 'vormen'}${p.blueprintBgDataUrl ? ', met achtergrondafbeelding' : ''}. De tekening zelf staat in de app.` : 'Nog geen bouwtekening vastgelegd.'}</p>
-        ${photos.length ? `<h2>Foto's (${photos.length})</h2><div class="ps-photos">${photos.slice(0, 12).map(ph => { const src = safeImgSrc(ph.dataUrl); return `<figure>${src ? `<img src="${esc(src)}" alt="${esc(ph.caption || 'Projectfoto')}">` : ''}<figcaption>${esc(fmtNlDate(ph.date) || '')} — ${esc(ph.caption || 'Foto')}</figcaption></figure>`; }).join('')}</div>${photos.length > 12 ? `<p class="ps-note">+ ${photos.length - 12} extra foto's in de app.</p>` : ''}` : ''}
+        ${photos.length ? `<h2>Foto's (${photos.length})</h2><div class="ps-photos">${photos.slice(0, 12).map(ph => { const src = photoSrc(ph); return `<figure>${src ? `<img src="${esc(src)}" alt="${esc(ph.caption || 'Projectfoto')}">` : ''}<figcaption>${esc(fmtNlDate(ph.date) || '')} — ${esc(ph.caption || 'Foto')}</figcaption></figure>`; }).join('')}</div>${photos.length > 12 ? `<p class="ps-note">+ ${photos.length - 12} extra foto's in de app.</p>` : ''}` : ''}
         <div class="ps-foot">Afgedrukt op ${esc(fmtNlDate(getLocalTodayIso()))} door ${esc(currentUser.name)} • TREE11 Facility</div>`;
       document.body.classList.add('printing-project');
       window.addEventListener('afterprint', () => document.body.classList.remove('printing-project'), { once: true });
@@ -5511,6 +5683,7 @@
     function deleteProject(projId) {
       const idx = appState.projects.findIndex(x => x.id === projId);
       if (idx < 0) return;
+      if (lastDeletedProject) dismissProjectUndo(); // vorige verwijdering eerst afronden
       const p = appState.projects[idx];
       const linked = appState.tasks.filter(t => t.projectId === p.id);
       const openLinked = linked.filter(t => !t.done);
@@ -5557,11 +5730,15 @@
     function dismissProjectUndo() {
       const b = document.getElementById('project-undo-banner'); if (b) b.remove();
       clearTimeout(projectUndoTimer);
+      const d = lastDeletedProject;
       lastDeletedProject = null; // foto's niet langer in het geheugen houden
+      // Niet teruggezet: cloudfoto's van dit project nu echt opruimen
+      if (d && !appState.projects.some(x => x.id === d.project.id)) deleteCloudPhotos((d.project.photos || []).map(ph => ph.path));
     }
     function undoDeleteProject() {
       const d = lastDeletedProject;
       if (!d) { showToast('Er valt niets meer ongedaan te maken.'); return; }
+      lastDeletedProject = null; // zodat het opruimen van cloudfoto's niet meer gebeurt
       if (appState.projects.some(x => x.id === d.project.id)) { dismissProjectUndo(); return; }
       appState.projects.splice(Math.min(d.index, appState.projects.length), 0, d.project);
       const have = new Set(appState.tasks.map(t => t.id));
@@ -6698,7 +6875,8 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       writeBackupMeta({ at: new Date().toISOString(), snoozeUntil: '' });
       updateBackupStatus();
-      showToast(`💾 Backup gedownload (${fmtMb(blob.size)}). Bewaar hem buiten deze browser, bijv. in je cloudmap of mail.`);
+      const cloudPhotos = appState.projects.reduce((a, p) => a + (p.photos || []).filter(ph => ph.path && !ph.dataUrl).length, 0);
+      showToast(`💾 Backup gedownload (${fmtMb(blob.size)}). Bewaar hem buiten deze browser.` + (cloudPhotos ? ` ${cloudPhotos} foto's staan in de beveiligde cloudopslag en zitten niet in dit bestand.` : ''));
     }
 
     // ---------- Backup-herinnering & opslagmeter ----------
@@ -6714,7 +6892,7 @@
       try { localStorage.setItem(BACKUP_META_KEY, JSON.stringify({ at: String(m.at || ''), snoozeUntil: String(m.snoozeUntil || '') })); } catch (e) { /* opslag vol: herinnering blijft dan gewoon staan */ }
     }
     function fmtMb(bytes) { return (bytes / (1024 * 1024)).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB'; }
-    function storageUsage() {
+    function backupStorageUsage() {
       if (!lastSavedChars) { try { lastSavedChars = (localStorage.getItem(STORAGE_KEY) || '').length; } catch (e) { lastSavedChars = 0; } }
       return { chars: lastSavedChars, pct: Math.min(100, Math.round(lastSavedChars / STORAGE_LIMIT_CHARS * 100)) };
     }
@@ -6736,7 +6914,7 @@
     }
     function updateBackupStatus() {
       const d = daysSinceBackup();
-      const use = storageUsage();
+      const use = backupStorageUsage();
       const due = d === null || d >= BACKUP_REMIND_DAYS;
       const full = use.pct >= 80;
       const dot = document.getElementById('header-backup-dot');
@@ -6751,7 +6929,7 @@
       const box = document.getElementById('backup-reminder');
       if (!box) return;
       const d = daysSinceBackup();
-      const use = storageUsage();
+      const use = backupStorageUsage();
       const meta = readBackupMeta();
       const snoozed = meta.snoozeUntil && new Date(meta.snoozeUntil).getTime() > Date.now();
       const due = d === null || d >= BACKUP_REMIND_DAYS;
@@ -7000,6 +7178,19 @@
       return e;
     }
     function cloudReadOnly() { const s = readCloudSession(); return !!(s && s.role === 'aannemer'); }
+    let readOnlyNoticeDismissed = false;
+    // Aannemers kunnen lokaal klikken, maar niets wordt gedeeld: zeg dat duidelijk bij de eerste wijziging
+    function showReadOnlyNotice() {
+      if (readOnlyNoticeDismissed || document.getElementById('readonly-notice')) return;
+      const b = document.createElement('div');
+      b.id = 'readonly-notice';
+      b.setAttribute('role', 'alert');
+      b.className = 'fixed top-2 left-2 right-2 sm:left-auto sm:right-3 sm:max-w-md z-[75] bg-amber-50 border border-amber-300 text-amber-950 text-xs rounded-2xl shadow-2xl p-3.5 space-y-2';
+      b.innerHTML = `<div class="font-extrabold text-sm">👁 Je kunt alleen meekijken</div>
+        <div>Je bent ingelogd als aannemer. Wat je hier wijzigt, blijft alleen op dit apparaat staan en komt niet bij TREE11 terecht. Geef wijzigingen door aan de beheerder.</div>
+        <button type="button" onclick="readOnlyNoticeDismissed = true; this.closest('#readonly-notice').remove()" class="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Begrepen</button>`;
+      document.body.appendChild(b);
+    }
     async function fetchCloudRole(url, key, s) {
       try {
         const res = await fetch(`${url}/rest/v1/tree11_members?select=role&user_id=eq.${encodeURIComponent(s.user_id)}`, { headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) });
@@ -7059,7 +7250,7 @@
         renderCloudAuth();
         updateCloudBadge();
         showToast(`🔐 Ingelogd als ${s.email}${s.role ? ' (' + CLOUD_ROLE_LABEL[s.role] + ')' : ''}`);
-        syncOnStartup();
+        syncOnStartup().then(() => { hydrateCloudPhotos(); uploadPendingPhotos(false); });
       } catch (e) {
         st.innerHTML = `<span class="font-bold text-rose-700">${esc('Geen verbinding met Supabase: ' + (e && e.message || e))}</span>`;
       } finally {
@@ -7239,7 +7430,9 @@
         console.warn('Ophalen bij opstarten mislukt:', e);
       }
       updateCloudBadge();
+      setTimeout(() => uploadPendingPhotos(true), 1500);
     }
+    window.addEventListener('online', () => uploadPendingPhotos(true));
 
     // Niets kwijtraken als het tabblad sluit voordat de uitgestelde sync is gelopen
     document.addEventListener('visibilitychange', () => {
