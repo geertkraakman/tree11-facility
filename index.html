@@ -2341,8 +2341,17 @@
     }
 
     // pushCloud = true betekent: dit is een echte wijziging door de gebruiker
+    // Versiestempel dat altijd ná de laatste sync ligt, ook als klokken van apparaten wat verschillen
+    function nextStamp(after) {
+      let now = new Date().toISOString();
+      let floor = '';
+      try { floor = localStorage.getItem('tree11_last_cloud_sync') || ''; } catch (e) {}
+      if (after && after > floor) floor = after;
+      if (floor && now <= floor) { const t = Date.parse(floor); if (!isNaN(t)) now = new Date(t + 1).toISOString(); }
+      return now;
+    }
     function saveAppState(pushCloud = true) {
-      if (pushCloud) appState.updatedAt = new Date().toISOString();
+      if (pushCloud) appState.updatedAt = nextStamp();
       try {
         const json = JSON.stringify(appState);
         lastSavedChars = json.length;
@@ -7005,7 +7014,7 @@
       b.id = 'cloud-pending-banner';
       b.setAttribute('role', 'status');
       b.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] bg-[#2F381A] text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl max-w-[92vw] flex flex-wrap items-center gap-2';
-      b.innerHTML = `<span>☁️ Nieuwere gegevens in de cloud${pendingCloud.dirty ? ' (je hebt ook lokale wijzigingen)' : ''}.</span>
+      b.innerHTML = `<span>☁️ Nieuwe wijzigingen van anderen. Ze worden samengevoegd zodra je klaar bent${pendingCloud.dirty ? '; jouw wijzigingen blijven behouden' : ''}.</span>
         <button type="button" onclick="loadPendingCloud()" class="min-h-[36px] px-3 rounded-lg bg-white text-[#2F381A] font-bold">Nu laden</button>
         <button type="button" onclick="hidePendingCloudBanner()" class="min-h-[36px] px-3 rounded-lg bg-white/15 font-bold">Later</button>`;
       document.body.appendChild(b);
@@ -7020,7 +7029,7 @@
         if (!pendingCloud) { clearInterval(pendingCloudTimer); return; }
         // lokale wijzigingen kunnen na het binnenkomen van de update zijn bijgekomen: opnieuw bepalen
         pendingCloud.dirty = (appState.updatedAt || '') > getLastSync();
-        if (!pendingCloud.dirty && !userBusy()) applyPendingCloud(true);
+        if (!userBusy()) applyPendingCloud(true);
       }, 3000);
     }
     function applyPendingCloud(auto) {
@@ -7029,18 +7038,123 @@
       pendingCloud = null;
       clearInterval(pendingCloudTimer);
       hidePendingCloudBanner();
-      applyRemotePayload(row.payload);
-      cloudStatus = 'ok'; cloudPushState = 'ok';
+      if ((appState.updatedAt || '') > getLastSync()) {
+        const st = mergeRemoteIntoLocal(row.payload, row.updatedAt);
+        showToast(mergeToastText(st));
+        pushToCloudSilent(false);
+      } else {
+        applyRemotePayload(row.payload);
+        showToast(auto ? '☁️ Nieuwe gegevens uit de cloud geladen.' : '☁️ Cloud-gegevens geladen.');
+      }
+      cloudStatus = 'ok';
       updateCloudBadge();
-      showToast(auto ? '☁️ Nieuwe gegevens uit de cloud geladen.' : '☁️ Cloud-gegevens geladen.');
     }
     function loadPendingCloud() {
       if (!pendingCloud) return hidePendingCloudBanner();
-      pendingCloud.dirty = (appState.updatedAt || '') > getLastSync();
-      if (pendingCloud.dirty && !confirm('Je lokale wijzigingen die nog niet zijn gesynchroniseerd gaan verloren.\n\nCloud-versie laden?')) return;
-      applyPendingCloud(false);
+      applyPendingCloud(false); // voegt samen: je eigen wijzigingen blijven behouden
     }
     const LAST_SYNC_KEY = 'tree11_last_cloud_sync';
+
+    // ==================== SLIM SAMENVOEGEN BIJ SYNC (3-WEG) ====================
+    // We onthouden de laatste versie die met de cloud gelijk was ("basis"). Bij een sync vergelijken we
+    // basis ↔ lokaal ↔ cloud per item (op id) en per veld. Wat maar aan één kant veranderde, gaat altijd mee.
+    // Alleen als twee mensen hetzelfde veld anders invulden, wint de versie van wie op dat moment opslaat.
+    const SYNC_BASE_KEY = 'tree11_sync_base_v1';
+    function readSyncBase(url) {
+      try { const b = JSON.parse(localStorage.getItem(SYNC_BASE_KEY) || 'null'); return (b && b.url === url && b.payload && typeof b.payload === 'object') ? b.payload : null; } catch (e) { return null; }
+    }
+    function writeSyncBase(url, payload) {
+      try { localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ url, payload })); } catch (e) { console.warn('Sync-basis niet opgeslagen (opslag vol?):', e); }
+    }
+    function syncPayload() { const { cloudConfig, ...payload } = appState; return payload; }
+    function isPlainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+    function deepEq(a, b) {
+      if (a === b) return true;
+      if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
+      if (Array.isArray(a) !== Array.isArray(b)) return false;
+      if (Array.isArray(a)) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!deepEq(a[i], b[i])) return false; return true; }
+      const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined);
+      if (ka.length !== kb.length) return false;
+      return ka.every(k => deepEq(a[k], b[k]));
+    }
+    const isIdItem = x => isPlainObj(x) && typeof x.id === 'string' && x.id !== '';
+    function isIdArray(...arrs) {
+      const real = arrs.filter(a => a !== undefined && a !== null);
+      return real.length > 0 && real.every(a => Array.isArray(a) && a.every(isIdItem)) && real.some(a => a.length);
+    }
+    const isPrimArray = a => Array.isArray(a) && a.every(x => x === null || typeof x !== 'object');
+    function merge3(b, l, r, stats) {
+      if (deepEq(l, r)) return l;
+      if (deepEq(l, b)) return r;   // alleen de cloud veranderde
+      if (deepEq(r, b)) return l;   // alleen wij veranderden
+      // Allebei veranderd
+      if ((Array.isArray(l) || l === undefined) && (Array.isArray(r) || r === undefined) && isIdArray(b, l, r)) return mergeIdArrays(b, l || [], r || [], stats);
+      if (isPlainObj(l) && isPlainObj(r)) {
+        const base = isPlainObj(b) ? b : {};
+        const out = {};
+        new Set([...Object.keys(l), ...Object.keys(r)]).forEach(k => {
+          const v = merge3(base[k], l[k], r[k], stats);
+          if (v !== undefined) out[k] = v;
+        });
+        return out;
+      }
+      if (isPrimArray(l) && isPrimArray(r)) {
+        const bs = new Set(Array.isArray(b) ? b : []);
+        const ls = new Set(l), rs = new Set(r);
+        const out = l.filter(x => !(bs.has(x) && !rs.has(x)));             // door de ander verwijderd: weg
+        r.forEach(x => { if (!ls.has(x) && !bs.has(x) && !out.includes(x)) out.push(x); }); // door de ander toegevoegd
+        return out;
+      }
+      stats.conflicts++;
+      if (stats.fields.length < 5) stats.fields.push(typeof l === 'string' ? l.slice(0, 40) : '');
+      return l; // echt conflict: de versie van wie nu opslaat
+    }
+    function mergeIdArrays(b, l, r, stats) {
+      const bm = new Map((Array.isArray(b) ? b : []).filter(isIdItem).map(x => [x.id, x]));
+      const rm = new Map(r.map(x => [x.id, x]));
+      const lids = new Set(l.map(x => x.id));
+      const out = [];
+      l.forEach(li => {
+        if (rm.has(li.id)) { out.push(merge3(bm.get(li.id), li, rm.get(li.id), stats)); return; }
+        if (bm.has(li.id)) {
+          // De ander heeft dit verwijderd. Hebben wij het intussen gewijzigd? Dan bewaren (niets kwijtraken).
+          if (deepEq(li, bm.get(li.id))) { stats.removed++; return; }
+          stats.kept++;
+        }
+        out.push(li);
+      });
+      // Nieuw (of door ons verwijderd) aan de kant van de cloud
+      r.forEach((ri, idx) => {
+        if (lids.has(ri.id)) return;
+        if (bm.has(ri.id) && deepEq(ri, bm.get(ri.id))) return; // wij hebben het verwijderd
+        stats.added++;
+        // Op de plek zetten waar het in de cloud stond: vóór het eerstvolgende item dat wij ook hebben
+        let at = out.length;
+        for (let j = idx + 1; j < r.length; j++) { const k = out.findIndex(x => x.id === r[j].id); if (k >= 0) { at = k; break; } }
+        out.splice(at, 0, ri);
+      });
+      return out;
+    }
+    function mergeStates(base, local, remote) {
+      const stats = { conflicts: 0, added: 0, removed: 0, kept: 0, fields: [] };
+      const merged = merge3(base || undefined, local, remote, stats);
+      return { merged: isPlainObj(merged) ? merged : local, stats };
+    }
+    // Voegt cloud-gegevens samen met wat hier staat. Slaat lokaal op zonder te pushen; dat doet de aanroeper.
+    function mergeRemoteIntoLocal(remotePayload, remoteUpdatedAt) {
+      const url = cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url);
+      const { merged, stats } = mergeStates(readSyncBase(url), syncPayload(), remotePayload);
+      appState = normalizeState({ ...merged, cloudConfig: appState.cloudConfig });
+      writeSyncBase(url, remotePayload);             // de cloud-versie is nu verwerkt
+      setLastSync(remoteUpdatedAt || remotePayload.updatedAt || '');
+      appState.updatedAt = nextStamp();              // er staat nu iets lokaal dat nog naar de cloud moet
+      saveAppState(false);
+      renderAll();
+      return stats;
+    }
+    function mergeToastText(stats) {
+      return '☁️ Wijzigingen van anderen samengevoegd' + (stats.conflicts ? `. ${stats.conflicts}× hetzelfde veld door twee mensen gewijzigd: jouw versie is aangehouden.` : '.');
+    }
 
     function getLastSync() { try { return localStorage.getItem(LAST_SYNC_KEY) || ''; } catch (e) { return ''; } }
     function setLastSync(v) { try { localStorage.setItem(LAST_SYNC_KEY, v || ''); } catch (e) {} }
@@ -7284,6 +7398,7 @@
     function applyRemotePayload(payload) {
       appState = normalizeState({ ...payload, cloudConfig: appState.cloudConfig });
       setLastSync(appState.updatedAt);
+      writeSyncBase(cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url), payload);
       saveAppState(false);
       renderAll();
     }
@@ -7325,46 +7440,57 @@
       let deferred = false;
 
       try {
-        // Conflictcontrole: is de cloud intussen door iemand anders gewijzigd?
-        const remote = await fetchCloudRow(cleanUrl, cleanKey, true);
-        if (remote && remote.updatedAt && remote.updatedAt > getLastSync()) {
-          // Niet midden in een handeling met een vraag onderbreken: even wachten en later opnieuw proberen
-          if (!showAlert && userBusy()) {
-            deferred = true;
-            cloudPushState = 'deferred';
-            clearTimeout(cloudPushTimer);
-            cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloudSilent(false); }, 5000);
-            return;
-          }
-          const takeCloud = confirm(
-            'In de cloud staan nieuwere gegevens (gewijzigd op een ander apparaat of door een collega).\n\n' +
-            'OK = cloud-versie ophalen (jouw lokale wijzigingen gaan verloren)\n' +
-            'Annuleren = jouw versie toch opslaan (de cloud-versie wordt overschreven)'
-          );
-          if (takeCloud) {
-            const full = await fetchCloudRow(cleanUrl, cleanKey, false);
-            if (full && full.payload) {
-              applyRemotePayload(full.payload);
-              cloudStatus = 'ok';
-              cloudPushState = 'ok'; cloudLastPushAt = new Date().toISOString();
-              updateCloudBadge();
+        let saved = false, mergedStats = null;
+        // Hooguit 3 rondes: als een collega precies tussendoor opslaat, voegen we opnieuw samen
+        for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+          const remote = await fetchCloudRow(cleanUrl, cleanKey, true);
+          let remoteStamp = remote ? (remote.updatedAt || '') : null;
+          if (remote && remote.updatedAt && remote.updatedAt !== getLastSync()) {
+            // Iemand anders heeft intussen opgeslagen. Niet midden in een handeling ingrijpen: even wachten.
+            if (!showAlert && userBusy()) {
+              deferred = true;
+              cloudPushState = 'deferred';
+              clearTimeout(cloudPushTimer);
+              cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloudSilent(false); }, 5000);
               return;
             }
+            const full = await fetchCloudRow(cleanUrl, cleanKey, false);
+            if (full && full.payload) {
+              mergedStats = mergeRemoteIntoLocal(full.payload, full.updatedAt);
+              remoteStamp = full.updatedAt || '';
+            }
           }
+          const payload = syncPayload();
+          if (!payload.updatedAt || (remoteStamp && payload.updatedAt <= remoteStamp)) {
+            payload.updatedAt = appState.updatedAt = nextStamp(remoteStamp);
+          }
+          let res;
+          if (remote) {
+            // Alleen opslaan als de cloud nog dezelfde versie heeft als die wij hebben samengevoegd
+            const guard = remoteStamp ? `&payload->>updatedAt=eq.${encodeURIComponent(remoteStamp)}` : '';
+            res = await fetch(`${cleanUrl}/rest/v1/tree11_state?id=eq.main${guard}&select=id`, {
+              method: 'PATCH',
+              headers: await cloudAuthHeaders(cleanUrl, cleanKey, { 'Prefer': 'return=representation' }),
+              body: JSON.stringify({ payload })
+            });
+            if (!res.ok) throw cloudHttpError(res.status, await res.text());
+            const rows = await res.json().catch(() => []);
+            if (!Array.isArray(rows) || !rows.length) continue; // tussendoor gewijzigd: opnieuw samenvoegen
+          } else {
+            res = await fetch(`${cleanUrl}/rest/v1/tree11_state`, {
+              method: 'POST',
+              headers: await cloudAuthHeaders(cleanUrl, cleanKey, { 'Prefer': 'resolution=merge-duplicates' }),
+              body: JSON.stringify({ id: 'main', payload })
+            });
+            if (!res.ok) throw cloudHttpError(res.status, await res.text());
+          }
+          writeSyncBase(cleanUrl, payload);
+          setLastSync(payload.updatedAt);
+          saveAppState(false);
+          saved = true;
         }
-
-        if (!appState.updatedAt) appState.updatedAt = new Date().toISOString();
-        const { cloudConfig, ...payload } = appState; // sleutel niet mee de cloud in
-
-        const res = await fetch(`${cleanUrl}/rest/v1/tree11_state`, {
-          method: 'POST',
-          headers: await cloudAuthHeaders(cleanUrl, cleanKey, { 'Prefer': 'resolution=merge-duplicates' }),
-          body: JSON.stringify({ id: 'main', payload })
-        });
-        if (!res.ok) {
-          throw cloudHttpError(res.status, await res.text());
-        }
-        setLastSync(payload.updatedAt);
+        if (!saved) throw new Error('De cloud werd steeds tussendoor gewijzigd. Wordt zo opnieuw geprobeerd.');
+        if (mergedStats && (mergedStats.added || mergedStats.removed || mergedStats.conflicts || mergedStats.kept)) showToast(mergeToastText(mergedStats));
         cloudAuthProblem = '';
         cloudStatus = 'ok';
         cloudPushState = 'ok';
@@ -7374,6 +7500,7 @@
         cloudStatus = 'error';
         cloudPushState = 'error';
         console.warn('Cloud-sync mislukt:', err);
+        if (!err.status) { clearTimeout(cloudPushTimer); cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloudSilent(false); }, 30000); }
         if (showAlert) alert(cloudAuthProblem && (err.status === 401 || err.status === 403) ? cloudAuthProblem : `Synchronisatie mislukt: ${err.message}`);
       } finally {
         cloudPushing = false;
@@ -7419,10 +7546,14 @@
         if (!row || !row.payload) { cloudStatus = 'ok'; updateCloudBadge(); return; }
         const lastSync = getLastSync();
         const localDirty = (appState.updatedAt || '') > lastSync;
-        if (row.updatedAt && row.updatedAt > lastSync) {
-          // Nooit stilletjes overschrijven terwijl iemand bezig is: wacht, of laat de gebruiker kiezen
-          if (!localDirty && !userBusy()) { applyRemotePayload(row.payload); showToast('☁️ Nieuwe gegevens uit de cloud geladen.'); }
-          else queueCloudUpdate(row, localDirty);
+        if (!readSyncBase(url) && !localDirty) writeSyncBase(url, syncPayload()); // eerste keer: huidige stand is gelijk aan de cloud
+        if (row.updatedAt && row.updatedAt !== lastSync) {
+          // Nooit ingrijpen terwijl iemand een venster open heeft of typt: dan wachten
+          if (userBusy()) queueCloudUpdate(row, localDirty);
+          else if (!localDirty) { applyRemotePayload(row.payload); showToast('☁️ Nieuwe gegevens uit de cloud geladen.'); }
+          else { const st = mergeRemoteIntoLocal(row.payload, row.updatedAt); showToast(mergeToastText(st)); pushToCloudSilent(false); }
+        } else if (localDirty) {
+          scheduleCloudPush(); // eigen wijzigingen van vorige keer alsnog versturen
         }
         cloudStatus = 'ok';
       } catch (e) {
@@ -7432,10 +7563,25 @@
       updateCloudBadge();
       setTimeout(() => uploadPendingPhotos(true), 1500);
     }
-    window.addEventListener('online', () => uploadPendingPhotos(true));
+    window.addEventListener('online', () => { uploadPendingPhotos(true); pollCloud(); });
+    // Elke minuut (en bij terugkeren naar de app) licht controleren of anderen iets hebben gewijzigd
+    let cloudPolling = false;
+    async function pollCloud() {
+      const cfg = appState.cloudConfig || {};
+      const url = cleanCloudUrl(cfg.url), key = String(cfg.key || '').trim();
+      if (!url || !key || cloudPolling || cloudPushing || pendingCloud || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      cloudPolling = true;
+      try {
+        const meta = await fetchCloudRow(url, key, true);
+        if (meta && meta.updatedAt && meta.updatedAt !== getLastSync()) await syncOnStartup();
+      } catch (e) { /* stil: de badge toont fouten bij de volgende echte sync */ }
+      finally { cloudPolling = false; }
+    }
+    setInterval(pollCloud, 60000);
 
     // Niets kwijtraken als het tabblad sluit voordat de uitgestelde sync is gelopen
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { setTimeout(pollCloud, 500); return; }
       if (document.visibilityState === 'hidden' && cloudPushTimer) {
         clearTimeout(cloudPushTimer);
         cloudPushTimer = null;
