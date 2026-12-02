@@ -198,17 +198,18 @@
         </div>
       </div>
 
-      <button onclick="quickLoginGeert()" class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mb-5">
-        <span>⚡ Direct openen als Geert (Beheerder)</span>
+      <button id="quick-login-btn" onclick="quickLoginGeert()" class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mb-5">
+        <span id="quick-login-label">⚡ Direct openen als Geert (Beheerder)</span>
       </button>
+      <div id="login-cloud-note" class="hidden -mt-3 mb-5 text-xs text-slate-600 text-center"></div>
 
-      <div class="relative flex py-2 items-center mb-5">
+      <div id="team-login-sep" class="relative flex py-2 items-center mb-5">
         <div class="flex-grow border-t border-slate-200"></div>
         <span class="flex-shrink mx-3 text-xs text-slate-400 uppercase font-semibold">Of log in als teamlid</span>
         <div class="flex-grow border-t border-slate-200"></div>
       </div>
 
-      <div class="space-y-3">
+      <div id="team-login-form" class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Naam medewerker</label>
           <input id="login-name" type="text" placeholder="Bijv. Sander, Roy of Britt" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -1393,6 +1394,50 @@
     </div>
   </div>
 
+  <!-- MODAL: LEDEN BEHEREN (ALLEEN BEHEERDER, VIA EDGE FUNCTION tree11-admin) -->
+  <div id="members-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[94vh] flex flex-col">
+      <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">👥 Leden beheren</h3>
+        <button type="button" onclick="closeModal('members-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="px-5 py-4 space-y-4 overflow-y-auto">
+        <div id="members-msg" class="text-xs" role="status"></div>
+        <div id="members-list" class="space-y-2"></div>
+        <div class="rounded-2xl border border-slate-200 p-3.5 space-y-2.5">
+          <div class="font-extrabold text-sm text-slate-900">+ Nieuw lid</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="mb-name" class="block text-xs font-bold text-slate-700 mb-1">Naam</label>
+              <input id="mb-name" type="text" maxlength="60" placeholder="Bijv. Sander" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="mb-email" class="block text-xs font-bold text-slate-700 mb-1">E-mailadres</label>
+              <input id="mb-email" type="email" maxlength="200" autocomplete="off" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="mb-role" class="block text-xs font-bold text-slate-700 mb-1">Rol</label>
+              <select id="mb-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="medewerker">Medewerker (lezen en wijzigen)</option>
+                <option value="aannemer">Aannemer (alleen lezen)</option>
+                <option value="beheerder">Beheerder (alles, ook leden)</option>
+              </select>
+            </div>
+            <div>
+              <label for="mb-password" class="block text-xs font-bold text-slate-700 mb-1">Tijdelijk wachtwoord</label>
+              <div class="flex gap-1.5">
+                <input id="mb-password" type="text" maxlength="72" autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+                <button type="button" onclick="document.getElementById('mb-password').value = makeTempPassword()" aria-label="Wachtwoord bedenken" title="Wachtwoord bedenken" class="min-w-[44px] min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">🎲</button>
+              </div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Geef het tijdelijke wachtwoord persoonlijk door. Daarna kan je collega het zelf wijzigen in ☁️ Cloud Sync → 🔑 Mijn wachtwoord wijzigen.</p>
+          <button type="button" id="mb-add-btn" onclick="addMember()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Lid toevoegen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: ROLLEN UIT HET PLAN KOPPELEN AAN TEAMLEDEN -->
   <div id="assign-roles-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[92vh] flex flex-col">
@@ -1509,6 +1554,20 @@
         <div class="flex flex-wrap gap-2">
           <button type="button" id="cloud-login-btn" onclick="cloudLogin()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">🔐 Inloggen</button>
           <button type="button" id="cloud-logout-btn" onclick="cloudLogout()" class="hidden min-h-[44px] px-4 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">Uitloggen uit de cloud</button>
+        </div>
+        <div id="cloud-account-tools" class="hidden space-y-2">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="open-members-btn" onclick="openMembersModal()" class="hidden min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">👥 Leden beheren</button>
+            <button type="button" onclick="document.getElementById('own-pw-box').classList.toggle('hidden')" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🔑 Mijn wachtwoord wijzigen</button>
+          </div>
+          <div id="own-pw-box" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+            <label for="own-pw-new" class="block text-xs font-bold text-slate-700">Nieuw wachtwoord (minstens 8 tekens)</label>
+            <input id="own-pw-new" type="password" autocomplete="new-password" maxlength="72" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <label for="own-pw-new2" class="block text-xs font-bold text-slate-700">Herhaal nieuw wachtwoord</label>
+            <input id="own-pw-new2" type="password" autocomplete="new-password" maxlength="72" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            <div id="own-pw-msg" class="text-xs" role="status"></div>
+            <button type="button" id="own-pw-btn" onclick="changeOwnPassword()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Wachtwoord opslaan</button>
+          </div>
         </div>
         <p class="text-[11px] text-slate-500">Nodig zodra de beveiliging (RLS) in Supabase aanstaat. Je wachtwoord wordt niet bewaard; alleen een inlogsessie op dit apparaat. Die gaat niet mee in backups of de cloud.</p>
       </div>
@@ -2373,11 +2432,41 @@
 
     // ==================== LOGIN & NAVIGATIE ====================
     function quickLoginGeert() {
-      currentUser = { name: 'Geert', role: 'Beheerder & Technische Dienst' };
+      // Met een cloud-inlog openen we de app als die persoon; anders zoals vroeger als Geert
+      currentUser = cloudIdentity() || { name: 'Geert', role: 'Beheerder & Technische Dienst' };
       enterApp();
+    }
+    // Naam en rol uit het cloud-account (null als er geen geldige cloud-inlog met rol is)
+    function cloudIdentity() {
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem('tree11_cloud_session_v1') || 'null'); } catch (e) { s = null; }
+      if (!s || !s.role || !s.email) return null;
+      const labels = { beheerder: 'Beheerder', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
+      const name = String(s.name || String(s.email).split('@')[0] || 'Collega').slice(0, 60);
+      return { name, role: labels[s.role] || 'Lid', cloud: true };
+    }
+    // Loginscherm: met een cloud-account is de naam vast; vrije naam alleen zonder cloud-account
+    function renderLoginScreen() {
+      const id = cloudIdentity();
+      const label = document.getElementById('quick-login-label');
+      if (!label) return;
+      label.textContent = id ? `⚡ Doorgaan als ${id.name} (${id.role})` : '⚡ Direct openen als Geert (Beheerder)';
+      const note = document.getElementById('login-cloud-note');
+      note.classList.toggle('hidden', !id);
+      if (id) note.innerHTML = 'Je bent op dit apparaat ingelogd bij de cloud. Ander account? Log dan in de app uit bij ☁️ Cloud Sync.';
+      document.getElementById('team-login-sep').classList.toggle('hidden', !!id);
+      document.getElementById('team-login-form').classList.toggle('hidden', !!id);
+    }
+    function applyCloudIdentityToUser() {
+      const id = cloudIdentity();
+      if (!id) return;
+      currentUser = id;
+      const l = document.getElementById('current-user-label');
+      if (l) l.textContent = `${currentUser.name} (${currentUser.role})`;
     }
 
     function handleTeamLogin() {
+      if (cloudIdentity()) { quickLoginGeert(); return; } // naam komt uit het account
       const name = document.getElementById('login-name').value.trim() || 'Collega';
       const role = document.getElementById('login-role').value;
       currentUser = { name, role };
@@ -7305,14 +7394,16 @@
         <button type="button" onclick="readOnlyNoticeDismissed = true; this.closest('#readonly-notice').remove()" class="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold">Begrepen</button>`;
       document.body.appendChild(b);
     }
-    async function fetchCloudRole(url, key, s) {
+    async function fetchCloudMember(url, key, s) {
       try {
-        const res = await fetch(`${url}/rest/v1/tree11_members?select=role&user_id=eq.${encodeURIComponent(s.user_id)}`, { headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) });
-        if (!res.ok) return '';
+        const res = await fetch(`${url}/rest/v1/tree11_members?select=role,name&user_id=eq.${encodeURIComponent(s.user_id)}`, { headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) });
+        if (!res.ok) return { role: '', name: '' };
         const rows = await res.json();
-        return Array.isArray(rows) && rows[0] && CLOUD_ROLE_LABEL[rows[0].role] ? rows[0].role : '';
-      } catch (e) { return ''; }
+        const r = Array.isArray(rows) && rows[0] ? rows[0] : null;
+        return { role: r && CLOUD_ROLE_LABEL[r.role] ? r.role : '', name: r && typeof r.name === 'string' ? r.name.slice(0, 60) : '' };
+      } catch (e) { return { role: '', name: '' }; }
     }
+    async function fetchCloudRole(url, key, s) { return (await fetchCloudMember(url, key, s)).role; }
     function renderCloudAuth() {
       const st = document.getElementById('cloud-auth-status');
       if (!st) return;
@@ -7322,8 +7413,10 @@
       document.getElementById('cloud-auth-form').classList.toggle('hidden', on);
       document.getElementById('cloud-login-btn').classList.toggle('hidden', on);
       document.getElementById('cloud-logout-btn').classList.toggle('hidden', !on);
+      document.getElementById('cloud-account-tools').classList.toggle('hidden', !on);
+      document.getElementById('open-members-btn').classList.toggle('hidden', !(on && s.role === 'beheerder'));
       st.innerHTML = on
-        ? `✅ Ingelogd als <strong>${esc(s.email || '')}</strong> • rol: <strong>${esc(CLOUD_ROLE_LABEL[s.role] || 'nog geen lid')}</strong>${s.role ? '' : '<div class="text-[11px] text-slate-500 mt-1">Zolang het beveiligingsscript nog niet draait is dat normaal. Daarna: laat de beheerder je toevoegen.</div>'}`
+        ? `✅ Ingelogd als <strong>${esc(s.name ? s.name + ' (' + (s.email || '') + ')' : (s.email || ''))}</strong> • rol: <strong>${esc(CLOUD_ROLE_LABEL[s.role] || 'nog geen lid')}</strong>${s.role ? '' : '<div class="text-[11px] text-slate-500 mt-1">Zolang het beveiligingsscript nog niet draait is dat normaal. Daarna: laat de beheerder je toevoegen.</div>'}`
         : (cloudAuthProblem ? `<span class="font-bold text-rose-700">${esc(cloudAuthProblem)}</span>` : 'Niet ingelogd.');
     }
     async function cloudLogin() {
@@ -7355,7 +7448,8 @@
           access_token: d.access_token, refresh_token: d.refresh_token,
           expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (Number(d.expires_in) || 3600), role: ''
         };
-        s.role = await fetchCloudRole(url, key, s);
+        const mem = await fetchCloudMember(url, key, s);
+        s.role = mem.role; s.name = mem.name;
         writeCloudSession(s);
         cloudAuthProblem = '';
         appState.cloudConfig = { url, key };
@@ -7363,7 +7457,9 @@
         document.getElementById('sb-password').value = '';
         renderCloudAuth();
         updateCloudBadge();
-        showToast(`🔐 Ingelogd als ${s.email}${s.role ? ' (' + CLOUD_ROLE_LABEL[s.role] + ')' : ''}`);
+        applyCloudIdentityToUser();
+        renderLoginScreen();
+        showToast(`🔐 Ingelogd als ${s.name || s.email}${s.role ? ' (' + CLOUD_ROLE_LABEL[s.role] + ')' : ''}`);
         syncOnStartup().then(() => { hydrateCloudPhotos(); uploadPendingPhotos(false); });
       } catch (e) {
         st.innerHTML = `<span class="font-bold text-rose-700">${esc('Geen verbinding met Supabase: ' + (e && e.message || e))}</span>`;
@@ -7372,6 +7468,148 @@
         document.getElementById('sb-password').value = '';
       }
     }
+    async function changeOwnPassword() {
+      const a = document.getElementById('own-pw-new').value, b = document.getElementById('own-pw-new2').value;
+      const msg = document.getElementById('own-pw-msg');
+      const say = (t, ok) => { msg.className = 'text-xs font-bold ' + (ok ? 'text-emerald-700' : 'text-rose-700'); msg.textContent = t; };
+      if (a.length < 8) return say('Kies minstens 8 tekens.');
+      if (a !== b) return say('De twee wachtwoorden zijn niet gelijk.');
+      const cfg = appState.cloudConfig || {};
+      const url = cleanCloudUrl(cfg.url), key = String(cfg.key || '').trim();
+      const s = await ensureCloudSession(url, key);
+      if (!s) return say('Log eerst opnieuw in.');
+      const btn = document.getElementById('own-pw-btn'); btn.disabled = true;
+      try {
+        const res = await fetch(`${url}/auth/v1/user`, { method: 'PUT', headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }), body: JSON.stringify({ password: a }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const t = String(d.msg || d.message || d.error_description || '');
+          return say(/weak|pwned|leaked|strength/i.test(t) ? 'Dit wachtwoord is te zwak of komt voor in bekende datalekken. Kies een ander.' : /same/i.test(t) ? 'Het nieuwe wachtwoord is hetzelfde als het oude.' : 'Wijzigen mislukt (' + res.status + '). Log opnieuw in en probeer het nog eens.');
+        }
+        document.getElementById('own-pw-new').value = ''; document.getElementById('own-pw-new2').value = '';
+        say('✓ Je wachtwoord is gewijzigd. Gebruik het voortaan op al je apparaten.', true);
+      } catch (e) { say('Geen verbinding met Supabase.'); }
+      finally { btn.disabled = false; }
+    }
+
+    // ---------- Leden beheren (via Edge Function tree11-admin; alleen beheerders) ----------
+    let membersCache = [];
+    let membersMe = '';
+    function makeTempPassword() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+      const a = new Uint32Array(12); crypto.getRandomValues(a);
+      const s = [...a].map(n => chars[n % chars.length]).join('');
+      return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8);
+    }
+    async function adminCall(body) {
+      const cfg = appState.cloudConfig || {};
+      const url = cleanCloudUrl(cfg.url), key = String(cfg.key || '').trim();
+      const s = await ensureCloudSession(url, key);
+      if (!s) throw new Error('Log eerst opnieuw in bij Cloud Sync.');
+      const res = await fetch(`${url}/functions/v1/tree11-admin`, { method: 'POST', headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }), body: JSON.stringify(body) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error(d.error || (res.status === 404 ? 'De ledenfunctie staat niet in Supabase.' : `Mislukt (${res.status}).`));
+      return d;
+    }
+    function membersSay(t, ok) {
+      const m = document.getElementById('members-msg');
+      m.className = 'text-xs font-bold ' + (ok ? 'text-emerald-700' : 'text-rose-700');
+      m.textContent = t || '';
+    }
+    async function openMembersModal() {
+      document.getElementById('members-modal').classList.remove('hidden');
+      if (!document.getElementById('mb-password').value) document.getElementById('mb-password').value = makeTempPassword();
+      await loadMembers();
+    }
+    async function loadMembers() {
+      const box = document.getElementById('members-list');
+      box.innerHTML = '<div class="text-xs text-slate-500">Leden laden…</div>';
+      membersSay('');
+      try {
+        const d = await adminCall({ action: 'list' });
+        membersCache = Array.isArray(d.members) ? d.members : [];
+        membersMe = d.me || '';
+        renderMembers();
+      } catch (e) {
+        box.innerHTML = '';
+        membersSay(e.message);
+      }
+    }
+    function renderMembers() {
+      const box = document.getElementById('members-list');
+      const roleOpts = (cur) => ['beheerder', 'medewerker', 'aannemer'].map(r => `<option value="${r}" ${cur === r ? 'selected' : ''}>${esc(CLOUD_ROLE_LABEL[r])}</option>`).join('');
+      box.innerHTML = membersCache.map(m => {
+        const me = m.user_id === membersMe;
+        const last = m.last_sign_in_at ? new Date(m.last_sign_in_at).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'nog nooit';
+        return `<div class="rounded-2xl border ${m.role ? 'border-slate-200 bg-white' : 'border-amber-300 bg-amber-50'} p-3 space-y-2">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-slate-900 break-words">${esc(m.name || '(geen naam)')}${me ? ' <span class="text-[11px] font-bold text-emerald-700">• jij</span>' : ''}</div>
+              <div class="text-[11px] text-slate-500 break-all">${esc(m.email)} • laatst ingelogd: ${esc(last)}</div>
+              ${m.role ? '' : '<div class="text-[11px] font-bold text-amber-800">Geen rol: dit account ziet niets. Kies een rol.</div>'}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <select aria-label="${esc('Rol van ' + (m.name || m.email))}" onchange="updateMemberRole(${jsArg(m.user_id)}, this.value)" ${me ? 'disabled title="Je eigen rol kun je niet wijzigen"' : ''} class="min-h-[40px] px-2.5 rounded-xl border border-slate-300 text-xs bg-white">${m.role ? '' : '<option value="" selected>— kies rol —</option>'}${roleOpts(m.role)}</select>
+            <button type="button" onclick="renameMember(${jsArg(m.user_id)})" class="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">✏️ Naam</button>
+            <button type="button" onclick="resetMemberPassword(${jsArg(m.user_id)})" class="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">🔑 Nieuw wachtwoord</button>
+            ${me ? '' : `<button type="button" onclick="removeMember(${jsArg(m.user_id)})" class="min-h-[40px] px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">Verwijderen</button>`}
+          </div>
+        </div>`;
+      }).join('') || '<div class="text-xs text-slate-500">Nog geen leden.</div>';
+    }
+    function memberById(id) { return membersCache.find(m => m.user_id === id) || null; }
+    async function addMember() {
+      const name = document.getElementById('mb-name').value.trim();
+      const email = document.getElementById('mb-email').value.trim();
+      const role = document.getElementById('mb-role').value;
+      const password = document.getElementById('mb-password').value;
+      if (!name) { membersSay('Vul een naam in.'); return document.getElementById('mb-name').focus(); }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { membersSay('Vul een geldig e-mailadres in.'); return document.getElementById('mb-email').focus(); }
+      if (password.length < 8) { membersSay('Het tijdelijke wachtwoord moet minstens 8 tekens zijn.'); return document.getElementById('mb-password').focus(); }
+      const btn = document.getElementById('mb-add-btn'); btn.disabled = true;
+      try {
+        await adminCall({ action: 'create', name, email, role, password });
+        membersSay(`✓ ${name} is toegevoegd als ${CLOUD_ROLE_LABEL[role]}. Tijdelijk wachtwoord: ${password} (schrijf het nu op en geef het persoonlijk door).`, true);
+        document.getElementById('mb-name').value = ''; document.getElementById('mb-email').value = '';
+        document.getElementById('mb-password').value = makeTempPassword();
+        await loadMembers();
+        membersSay(`✓ ${name} is toegevoegd als ${CLOUD_ROLE_LABEL[role]}. Tijdelijk wachtwoord: ${password} (schrijf het nu op en geef het persoonlijk door).`, true);
+      } catch (e) { membersSay(e.message); }
+      finally { btn.disabled = false; }
+    }
+    async function updateMemberRole(id, role) {
+      const m = memberById(id);
+      if (!m || !role) return;
+      if (role === 'beheerder' && !confirm(`${m.name || m.email} beheerder maken? Die kan dan ook leden toevoegen en verwijderen.`)) { renderMembers(); return; }
+      try { await adminCall({ action: 'update', user_id: id, role }); m.role = role; renderMembers(); membersSay(`✓ Rol van ${m.name || m.email} is nu ${CLOUD_ROLE_LABEL[role]}.`, true); }
+      catch (e) { membersSay(e.message); renderMembers(); }
+    }
+    async function renameMember(id) {
+      const m = memberById(id);
+      if (!m) return;
+      const name = (prompt('Naam (zoals die in de app bij "afgerond door" komt):', m.name || '') || '').trim().slice(0, 60);
+      if (!name || name === m.name) return;
+      if (!m.role) { membersSay('Kies eerst een rol voor dit account.'); return; }
+      try { await adminCall({ action: 'update', user_id: id, name }); m.name = name; renderMembers(); membersSay('✓ Naam opgeslagen.', true); if (id === membersMe) syncOnStartup(); }
+      catch (e) { membersSay(e.message); }
+    }
+    async function resetMemberPassword(id) {
+      const m = memberById(id);
+      if (!m) return;
+      const pw = makeTempPassword();
+      if (!confirm(`Nieuw tijdelijk wachtwoord instellen voor ${m.name || m.email}?\n\nHet wordt: ${pw}\n\nHet oude wachtwoord werkt daarna niet meer.`)) return;
+      try { await adminCall({ action: 'reset_password', user_id: id, password: pw }); membersSay(`✓ Nieuw tijdelijk wachtwoord voor ${m.name || m.email}: ${pw} (geef het persoonlijk door).`, true); }
+      catch (e) { membersSay(e.message); }
+    }
+    async function removeMember(id) {
+      const m = memberById(id);
+      if (!m) return;
+      if (!confirm(`${m.name || m.email} verwijderen?\n\nDit account kan daarna niet meer inloggen. De taken en het werk van deze persoon blijven gewoon staan.`)) return;
+      try { await adminCall({ action: 'remove', user_id: id }); membersCache = membersCache.filter(x => x.user_id !== id); renderMembers(); membersSay(`✓ ${m.name || m.email} is verwijderd.`, true); }
+      catch (e) { membersSay(e.message); }
+    }
+
     async function cloudLogout() {
       const s = readCloudSession();
       const key = (appState.cloudConfig && appState.cloudConfig.key) || '';
@@ -7382,6 +7620,7 @@
       cloudAuthProblem = '';
       renderCloudAuth();
       updateCloudBadge();
+      renderLoginScreen();
       showToast('Uitgelogd uit de cloud. Je lokale gegevens blijven staan.');
     }
 
@@ -7538,8 +7777,13 @@
       try {
         const sess = await ensureCloudSession(url, key);
         if (sess) {
-          const role = await fetchCloudRole(url, key, sess);
-          if (role !== sess.role) { const cur = readCloudSession(); if (cur) { cur.role = role; writeCloudSession(cur); } renderCloudAuth(); }
+          const mem = await fetchCloudMember(url, key, sess);
+          if (mem.role !== sess.role || mem.name !== (sess.name || '')) {
+            const cur = readCloudSession();
+            if (cur) { cur.role = mem.role; cur.name = mem.name; writeCloudSession(cur); }
+            renderCloudAuth(); renderLoginScreen();
+            if (!document.getElementById('main-app').classList.contains('hidden')) applyCloudIdentityToUser();
+          }
         }
         const row = await fetchCloudRow(url, key, false);
         cloudAuthProblem = '';
@@ -7691,6 +7935,7 @@
 
     // INIT
     loadAppState();
+    renderLoginScreen();
     syncOnStartup();
     labelFormFields();
     (function () {

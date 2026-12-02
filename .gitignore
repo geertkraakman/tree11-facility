@@ -1,0 +1,8 @@
+# Gegevens horen niet in GitHub: backups en plan-exports uit de app
+TREE11-backup-*.json
+TREE11-plan-*.json
+*.backup.json
+
+# Systeembestanden
+.DS_Store
+Thumbs.db
