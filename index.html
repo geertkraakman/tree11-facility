@@ -1424,9 +1424,51 @@
           <label for="es-note" class="block text-xs font-bold text-slate-700 mb-1">Vaktechnisch aandachtspunt</label>
           <input id="es-note" type="text" maxlength="300" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </div>
-        <div>
-          <label for="es-days" class="block text-xs font-bold text-slate-700 mb-1">Duur in werkdagen</label>
-          <input id="es-days" type="number" min="1" max="60" step="1" class="w-28 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-700">⏱ Hoe lang duurt het?</div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="es-mandays" class="block text-[11px] font-bold text-slate-600 mb-1">Mandagen werk</label>
+              <input id="es-mandays" type="number" min="0" max="400" step="0.5" oninput="updateStepDaysFromManDays()" placeholder="bijv. 8" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="es-crew" class="block text-[11px] font-bold text-slate-600 mb-1">Aantal mensen</label>
+              <input id="es-crew" type="number" min="1" max="20" step="1" oninput="updateStepDaysFromManDays()" placeholder="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="es-days" class="block text-[11px] font-bold text-slate-600 mb-1">Werkdagen</label>
+              <input id="es-days" type="number" min="1" max="60" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <p id="es-days-hint" class="text-[11px] text-slate-500">Vul mandagen en mensen in, dan rekent de app de werkdagen uit. Afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="es-zone" class="block text-[11px] font-bold text-slate-600 mb-1">📍 Ruimte</label>
+              <input id="es-zone" type="text" maxlength="60" list="es-zone-list" placeholder="Bijv. Kleedkamer dames" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <datalist id="es-zone-list"></datalist>
+            </div>
+            <div>
+              <label for="es-fixed" class="block text-[11px] font-bold text-slate-600 mb-1">📌 Vaste afspraak op</label>
+              <input id="es-fixed" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-700 min-h-[40px]"><input id="es-zone-shared" type="checkbox" class="w-5 h-5 accent-emerald-600" /> Mag tegelijk met andere partijen in deze ruimte</label>
+          <p class="text-[11px] text-slate-500">Een vaste afspraak (bijv. leverancier sauna) schuift niet mee. De app waarschuwt als het werk ervoor niet op tijd klaar is.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-700">📏 Werkelijk (gepland tegenover echt)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="es-actual-start" class="block text-[11px] font-bold text-slate-600 mb-1">Echt begonnen op</label>
+              <input id="es-actual-start" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="es-actual-end" class="block text-[11px] font-bold text-slate-600 mb-1">Echt klaar op</label>
+              <input id="es-actual-end" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
         </div>
         <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
           <label for="es-after-mode" class="block text-xs font-bold text-slate-700">⛓ Wanneer kan deze stap beginnen?</label>
@@ -3849,6 +3891,129 @@
       return s.done ? '' : `<div class="mt-1.5"><button type="button" onclick="createTaskFromStep(${jsArg(p.id)}, ${jsArg(s.id)})" class="text-[11px] font-bold px-2.5 min-h-[32px] rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700">+ Taak maken</button></div>`;
     }
 
+    // Twee partijen tegelijk in dezelfde ruimte (volgens de doorgerekende planning)
+    function zoneConflicts(p, net) {
+      const who = (s) => { const m = stepMember(s); return m ? 'm:' + m.id : 'n:' + String(s.assignee || '').trim().toLowerCase(); };
+      const items = p.steps.map(s => ({ s, r: net && net.byId.get(s.id) }))
+        .filter(x => !x.s.done && x.r && !x.r.done && x.r.start && String(x.s.zone || '').trim() && x.s.zoneShared !== true);
+      const out = [];
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        if (String(a.s.zone).trim().toLowerCase() !== String(b.s.zone).trim().toLowerCase()) continue;
+        if (who(a.s) === who(b.s)) continue;
+        if (a.r.start <= b.r.end && b.r.start <= a.r.end) out.push({ a: a.s, b: b.s, zone: String(a.s.zone).trim(), from: a.r.start > b.r.start ? a.r.start : b.r.start });
+      }
+      return out;
+    }
+    function shortTitle(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+    function fixedIssueText(x) {
+      const d = fmtNlDate(x.s.fixedDate);
+      if (x.r.fixedPast) return `📌 "${shortTitle(x.s.title, 50)}": de vaste afspraak (${d}) ligt in het verleden. Pas de datum aan of vink de stap af.`;
+      if (x.r.gap < 0) return `📌 "${shortTitle(x.s.title, 50)}" op ${d} komt in gevaar: het werk ervoor is pas ${-x.r.gap} ${x.r.gap === -1 ? 'werkdag' : 'werkdagen'} later klaar. Verzet de afspraak nu of versnel het werk ervoor.`;
+      return `📌 "${shortTitle(x.s.title, 50)}" op ${d} is krap: maar ${x.r.gap} ${x.r.gap === 1 ? 'werkdag' : 'werkdagen'} marge (advies: minstens ${FIXED_MIN_MARGIN}).`;
+    }
+    // Gepland tegenover werkelijk, voor lopende en afgeronde projecten
+    function projectRealityHtml(p) {
+      const rows = p.steps.filter(s => s.done && stepActualDays(s)).map(s => {
+        const plan = s.plannedUnknown ? null : Math.max(1, Math.round(Number(s.days)) || 1), act = stepActualDays(s);
+        return { s, plan, act, f: plan ? act / plan : null };
+      });
+      const known = rows.filter(r => r.plan);
+      const hasEnd = isIsoDate(p.finishedAt);
+      if (!rows.length && !hasEnd) return '';
+      const tp = known.reduce((a, r) => a + r.plan, 0), ta = known.reduce((a, r) => a + r.act, 0);
+      const fmtF = f => (Math.round(f * 10) / 10).toString().replace('.', ',');
+      const col = f => f > 1.25 ? 'text-rose-700' : f < 0.8 ? 'text-emerald-700' : 'text-slate-700';
+      let endLine = '';
+      if (hasEnd) {
+        const parts = [`🏁 Opgeleverd ${fmtNlDate(p.finishedAt)}`];
+        if (isIsoDate(p.deadline)) {
+          const late = p.finishedAt > p.deadline ? countWorkdaysIncl(addDaysIso(p.deadline, 1), p.finishedAt) : 0;
+          parts.push(`gepland ${fmtNlDate(p.deadline)}${late ? ` <span class="text-rose-700">(+${late} werkdagen)</span>` : ' <span class="text-emerald-700">(op tijd)</span>'}`);
+        }
+        if (isIsoDate(p.realisticEnd)) parts.push(`achteraf realistisch: ${fmtNlDate(p.realisticEnd)}`);
+        endLine = `<div class="text-xs font-bold text-slate-800">${parts.join(' • ')}</div>`;
+      }
+      const list = rows.sort((a, b) => (b.f || 0) - (a.f || 0)).map(r => `<tr class="border-t border-slate-100"><td class="py-1.5 pr-2">${esc(shortTitle(r.s.title, 70))}</td><td class="py-1.5 px-1 text-right">${r.plan || '?'}</td><td class="py-1.5 px-1 text-right font-bold">${r.act}</td><td class="py-1.5 pl-1 text-right font-bold ${r.f ? col(r.f) : 'text-slate-400'}">${r.f ? '×' + fmtF(r.f) : '—'}</td></tr>`).join('');
+      return `<details class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm" ${p.steps.every(s => s.done) ? 'open' : ''}>
+        <summary class="cursor-pointer min-h-[40px] flex items-center text-xs font-extrabold text-slate-900">📏 Gepland tegenover werkelijk${known.length ? ` — ${known.length} ${known.length === 1 ? 'stap' : 'stappen'} vergeleken, totaal ×${fmtF(ta / Math.max(1, tp))}` : ''}</summary>
+        <div class="space-y-2 mt-2">
+          ${endLine}
+          ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-[11px] text-slate-700"><thead><tr class="text-slate-500"><th class="text-left font-bold pb-1">Stap</th><th class="text-right font-bold px-1">Gepland</th><th class="text-right font-bold px-1">Echt</th><th class="text-right font-bold">Factor</th></tr></thead><tbody>${list}<tr class="border-t-2 border-slate-200 font-extrabold"><td class="py-1.5">Totaal vergeleken (werkdagen)</td><td class="text-right px-1">${tp}</td><td class="text-right px-1">${ta}</td><td class="text-right ${col(ta / Math.max(1, tp))}">×${fmtF(ta / Math.max(1, tp))}</td></tr></tbody></table></div>
+          <p class="text-[11px] text-slate-500">Factor boven 1 = duurde langer dan gepland. ? = geplande duur onbekend. Deze echte duur gaat mee in de opdracht voor een nieuw plan.</p>` : ''}
+          <label class="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-700">🏁 Opgeleverd op <input type="date" value="${esc(hasEnd ? p.finishedAt : '')}" onchange="setProjectDate(${jsArg(p.id)}, 'finishedAt', this.value)" class="min-h-[40px] px-2 rounded-lg border border-slate-300 text-xs" /></label>
+        </div></details>`;
+    }
+    function setProjectDate(projId, key, val) {
+      const p = appState.projects.find(x => x.id === projId);
+      if (!p || !['finishedAt', 'realisticEnd'].includes(key)) return;
+      if (isIsoDate(val)) p[key] = val; else delete p[key];
+      saveAppState();
+      renderActiveProjectDetail();
+    }
+    // ---------- Opleverlijst: restpunten per ruimte, met wanneer je erbij kunt ----------
+    const PUNCH_ACCESS = ['Vrij toegankelijk', 'Alleen vóór opening', 'Alleen na sluiting', 'Ruimte eerst afsluiten en controleren of hij leeg is', 'Alleen met een vrouwelijke collega erbij'];
+    function punchListHtml(p) {
+      const list = Array.isArray(p.punchList) ? p.punchList : [];
+      const open = list.filter(x => !x.done).length;
+      const zones = projectZones(p);
+      const groups = new Map();
+      list.forEach(x => { const k = String(x.zone || '').trim() || 'Overig'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+      const groupHtml = [...groups.entries()].map(([zone, items]) => `
+        <div class="space-y-1">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">📍 ${esc(zone)} <span class="font-semibold normal-case tracking-normal text-slate-500">(${items.filter(x => !x.done).length} open)</span></div>
+          ${items.map(x => `<div class="flex items-start justify-between gap-2 p-2 rounded-xl border ${x.done ? 'border-slate-100 bg-slate-50 opacity-70' : 'border-slate-200 bg-white'}">
+            <label class="flex items-start gap-2.5 min-h-[40px] cursor-pointer">
+              <input type="checkbox" ${x.done ? 'checked' : ''} onchange="togglePunchItem(${jsArg(p.id)}, ${jsArg(x.id)})" class="mt-0.5 w-5 h-5 accent-emerald-600 shrink-0" />
+              <span class="text-xs ${x.done ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(x.text)}${x.access ? `<span class="block mt-0.5 text-[10px] font-bold text-amber-800">🔑 ${esc(x.access)}</span>` : ''}</span>
+            </label>
+            <button type="button" onclick="deletePunchItem(${jsArg(p.id)}, ${jsArg(x.id)})" aria-label="Restpunt verwijderen" class="min-w-[40px] min-h-[40px] text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+          </div>`).join('')}
+        </div>`).join('');
+      return `<details class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm" ${open ? 'open' : ''} id="punch-box">
+        <summary class="cursor-pointer min-h-[40px] flex items-center text-xs font-extrabold text-slate-900">🧾 Opleverlijst / restpunten${list.length ? ` — ${open} open` : ''}</summary>
+        <div class="space-y-3 mt-2">
+          <p class="text-[11px] text-slate-500">Na de oplevering kun je niet zomaar overal naar binnen. Zet per restpunt de ruimte en wanneer je erbij kunt; dan bundel je klusjes per ruimte.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="pl-text" type="text" maxlength="200" placeholder="Wat moet er nog gebeuren?" onkeydown="if(event.key==='Enter'){event.preventDefault();addPunchItem(${jsArg(p.id)})}" class="sm:col-span-3 w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs" aria-label="Omschrijving restpunt" />
+            <input id="pl-zone" type="text" maxlength="60" list="pl-zone-list" placeholder="Ruimte" class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs" aria-label="Ruimte" />
+            <datalist id="pl-zone-list">${zones.map(z => `<option value="${esc(z)}"></option>`).join('')}</datalist>
+            <input id="pl-access" type="text" maxlength="100" list="pl-access-list" placeholder="Wanneer kun je erbij?" class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs" aria-label="Wanneer kun je erbij" />
+            <datalist id="pl-access-list">${PUNCH_ACCESS.map(a => `<option value="${esc(a)}"></option>`).join('')}</datalist>
+            <button type="button" onclick="addPunchItem(${jsArg(p.id)})" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Restpunt</button>
+          </div>
+          ${groupHtml || '<p class="text-xs text-slate-500">Nog geen restpunten.</p>'}
+        </div></details>`;
+    }
+    function addPunchItem(projId) {
+      const p = appState.projects.find(x => x.id === projId);
+      const text = document.getElementById('pl-text').value.trim();
+      if (!p) return;
+      if (!text) { showToast('Vul in wat er nog moet gebeuren.'); document.getElementById('pl-text').focus(); return; }
+      if (!Array.isArray(p.punchList)) p.punchList = [];
+      const zone = document.getElementById('pl-zone').value.trim().slice(0, 60), access = document.getElementById('pl-access').value.trim().slice(0, 100);
+      p.punchList.push({ id: 'pl-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text: text.slice(0, 200), ...(zone ? { zone } : {}), ...(access ? { access } : {}), done: false, date: getLocalTodayIso() });
+      saveAppState();
+      renderActiveProjectDetail();
+      setTimeout(() => { const el = document.getElementById('pl-text'); if (el) el.focus(); }, 30);
+    }
+    function togglePunchItem(projId, id) {
+      const p = appState.projects.find(x => x.id === projId);
+      const it = p && (p.punchList || []).find(x => x.id === id);
+      if (!it) return;
+      it.done = !it.done;
+      if (it.done) it.doneDate = getLocalTodayIso(); else delete it.doneDate;
+      saveAppState();
+      renderActiveProjectDetail();
+    }
+    function deletePunchItem(projId, id) {
+      const p = appState.projects.find(x => x.id === projId);
+      if (!p || !confirm('Dit restpunt verwijderen?')) return;
+      p.punchList = (p.punchList || []).filter(x => x.id !== id);
+      saveAppState();
+      renderActiveProjectDetail();
+    }
+
     function renderActiveProjectDetail() {
       const p = appState.projects.find(x => x.id === activeProjectId);
       if (!p) return;
@@ -3899,6 +4064,10 @@
       const titleOf = new Map(p.steps.map(s => [s.id, s.title]));
       const storedEnd = p.steps.filter(s => !s.done && /^\d{4}-\d{2}-\d{2}$/.test(s.date || '')).map(s => addWorkdaysIso(nextWorkdayIso(s.date), Math.max(1, Math.round(Number(s.days)) || 1) - 1)).sort().pop() || '';
       const guessed = p.steps.filter(s => !s.done && s.afterSource === 'volgorde').length;
+      const conflicts = net ? zoneConflicts(p, net) : [];
+      const conflictById = new Map();
+      conflicts.forEach(c => { [[c.a, c.b], [c.b, c.a]].forEach(([x, y]) => { if (!conflictById.has(x.id)) conflictById.set(x.id, []); conflictById.get(x.id).push(y); }); });
+      const startedEarly = p.steps.filter(s => !s.done && isIsoDate(s.actualStart) && openPredecessors(p, s).length);
       const textNotLinked = p.steps.filter(s => !s.done && !Array.isArray(s.after) && String(s.dependency || '').trim()).length;
       const planBar = (net && net.openCount) ? `
         <div class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-sm">
@@ -3908,6 +4077,9 @@
           </div>
           <div class="text-[11px] text-slate-600">🔴 ${net.criticalCount} van ${net.openCount} open ${net.openCount === 1 ? 'stap ligt' : 'stappen liggen'} op het kritieke pad: loopt daar iets uit, dan schuift de oplevering op. De andere stappen hebben speling.${storedEnd && storedEnd !== net.endIso ? ` <strong>De data in de lijst lopen nu tot ${esc(fmtNlDate(storedEnd))}; kies "🔄 Planning herberekenen" om ze bij te werken.</strong>` : ''}</div>
           ${net.cycles ? '<div class="text-[11px] font-bold text-amber-800">⚠️ Twee of meer stappen wachten op elkaar (kringverwijzing). Pas bij die stappen ⛓ aan.</div>' : ''}
+          ${net.fixedIssues.map(x => `<div class="text-[11px] font-bold ${x.r.gap !== null && x.r.gap >= 0 && !x.r.fixedPast ? 'text-amber-800' : 'text-rose-700'}">${esc(fixedIssueText(x))}</div>`).join('')}
+          ${conflicts.length ? `<div class="text-[11px] font-bold text-rose-700">🚧 ${conflicts.length}× twee partijen tegelijk in dezelfde ruimte: ${conflicts.slice(0, 3).map(c => `${esc(c.zone)} vanaf ${esc(fmtNlDate(c.from))} (${esc(shortTitle(c.a.title, 30))} + ${esc(shortTitle(c.b.title, 30))})`).join('; ')}${conflicts.length > 3 ? ' …' : ''}. Laat ze na elkaar werken, of vink bij ✏️ aan dat ze samen mogen.</div>` : ''}
+          ${startedEarly.length ? `<div class="text-[11px] font-bold text-rose-700">⚠️ ${startedEarly.length} ${startedEarly.length === 1 ? 'stap is' : 'stappen zijn'} begonnen terwijl het werk ervoor nog niet klaar is: ${esc(startedEarly.slice(0, 3).map(s => shortTitle(s.title, 40)).join(' • '))}. Dat geeft kans op schade en dubbel werk.</div>` : ''}
           ${guessed ? `<div class="text-[11px] font-bold text-amber-800">⚠️ Bij ${guessed} ${guessed === 1 ? 'stap' : 'stappen'} werd de afhankelijkheid niet herkend; die volgen voorlopig de vorige stap (⛓❔). Controleer ze via ✏️.</div>` : ''}
           <div class="flex flex-wrap gap-2">
             <button type="button" onclick="planCriticalOnly = !planCriticalOnly; renderActiveProjectDetail()" aria-pressed="${planCriticalOnly}" class="min-h-[44px] px-3.5 rounded-xl border text-xs font-bold ${planCriticalOnly ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-slate-300 bg-white text-slate-700'}">🔴 ${planCriticalOnly ? 'Toon alle stappen' : 'Alleen kritieke pad'}</button>
@@ -3921,7 +4093,13 @@
         if (r && !r.done) {
           parts.push(r.critical ? '<span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold">🔴 kritiek</span>' : `<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">speling ${r.slack} ${r.slack === 1 ? 'dag' : 'dgn'}</span>`);
         }
-        parts.push(`<span>⏱ ${Math.max(1, Math.round(Number(s.days)) || 1)} wd</span>`);
+        parts.push(`<span>⏱ ${Math.max(1, Math.round(Number(s.days)) || 1)} wd${s.manDays > 0 ? ` (${String(s.manDays).replace('.', ',')} mandagen, ${s.crew || 1} ${(s.crew || 1) > 1 ? 'man' : 'persoon'})` : ''}</span>`);
+        if (s.zone) parts.push(`<span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 font-bold">📍 ${esc(s.zone)}</span>`);
+        if (r && r.fixed) parts.push(`<span class="px-1.5 py-0.5 rounded-md font-bold ${r.fixedPast || (r.gap !== null && r.gap < 0) ? 'bg-rose-100 text-rose-800' : r.gap !== null && r.gap < FIXED_MIN_MARGIN ? 'bg-amber-100 text-amber-900' : 'bg-indigo-50 text-indigo-800'}">📌 vaste afspraak ${esc(fmtNlDate(s.fixedDate))}${r.gap !== null ? (r.gap < 0 ? ` • ${-r.gap} wd te laat` : ` • marge ${r.gap} wd`) : ''}</span>`);
+        const clash = conflictById.get(s.id);
+        if (clash) parts.push(`<span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold" title="${esc(clash.map(c => c.title).join(' • '))}">🚧 tegelijk met ${esc(shortTitle(clash[0].title, 30))}${clash.length > 1 ? ` +${clash.length - 1}` : ''}</span>`);
+        if (isIsoDate(s.actualStart)) parts.push(`<span class="px-1.5 py-0.5 rounded-md ${startedEarly.includes(s) ? 'bg-rose-100 text-rose-800' : 'bg-emerald-50 text-emerald-800'} font-bold">▶ gestart ${esc(fmtNlDate(s.actualStart))}${startedEarly.includes(s) ? ' • werk ervoor nog niet klaar' : ''}</span>`);
+        else parts.push(`<button type="button" onclick="markStepStarted(${jsArg(p.id)}, ${jsArg(s.id)})" class="px-2 min-h-[32px] rounded-full bg-slate-100 hover:bg-emerald-100 text-slate-700 font-bold">▶ Gestart</button>`);
         if (Array.isArray(s.after)) {
           const names = s.after.map(id => titleOf.get(id)).filter(Boolean);
           parts.push(names.length
@@ -3930,11 +4108,20 @@
         }
         return `<div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${parts.join(' ')}</div>`;
       };
+      const doneStepHtml = (s) => {
+        const plan = Math.max(1, Math.round(Number(s.days)) || 1), act = stepActualDays(s);
+        const parts = [];
+        if (act && s.plannedUnknown) parts.push(`<span class="font-bold text-slate-600">⏱ echt ${act} wd${s.crew > 1 ? ` met ${s.crew} man` : ''}</span>`);
+        else if (act) parts.push(`<span class="font-bold ${act > plan * 1.25 ? 'text-rose-700' : 'text-slate-600'}">⏱ gepland ${plan} wd • echt ${act} wd${act !== plan ? ` (×${(Math.round(act / plan * 10) / 10).toString().replace('.', ',')})` : ''}</span>`);
+        else if (isIsoDate(s.actualEnd)) parts.push(`<span>✓ klaar ${esc(fmtNlDate(s.actualEnd))}</span>`);
+        if (s.zone) parts.push(`<span>📍 ${esc(s.zone)}</span>`);
+        return parts.length ? `<div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${parts.join(' ')}</div>` : '';
+      };
       const showStep = (s) => !planCriticalOnly || (net && net.byId.get(s.id) && net.byId.get(s.id).critical);
       if (!p.steps.length) {
-        planContainer.innerHTML = deptBar + lessonsBox + `<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nog geen stappen in dit project.</div>`;
+        planContainer.innerHTML = deptBar + projectRealityHtml(p) + punchListHtml(p) + lessonsBox + `<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nog geen stappen in dit project.</div>`;
       } else {
-        planContainer.innerHTML = deptBar + planBar + lessonsBox + phases.map(phase => {
+        planContainer.innerHTML = deptBar + planBar + projectRealityHtml(p) + punchListHtml(p) + lessonsBox + phases.map(phase => {
           const phaseSteps = p.steps.filter(s => s.phase === phase);
           const visible = phaseSteps.filter(showStep);
           if (!visible.length) return '';
@@ -3950,7 +4137,7 @@
                       <div class="font-bold text-sm ${s.done ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(s.title)}</div>
                       ${s.note ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 mt-1">💡 ${esc(s.note)}</p>` : ''}
                       <div class="text-[11px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">${stepAssigneeHtml(s)} <span>• 📅 ${esc(s.date)}</span>${s.planDept ? ` <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-bold">🏷️ ${esc(s.planDept)}</span>` : ''}</div>
-                      ${s.done ? '' : stepPlanHtml(s)}
+                      ${s.done ? doneStepHtml(s) : stepPlanHtml(s)}
                       ${stepInfoHtml(s)}
                       ${stepTaskHtml(p, s)}
                     </div>
@@ -4019,6 +4206,8 @@
       const s = p && p.steps.find(x => x.id === stepId);
       if (s) {
         s.done = !s.done;
+        if (s.done && !isIsoDate(s.actualEnd)) { s.actualEnd = getLocalTodayIso(); s.actualEndAuto = true; }
+        else if (!s.done && s.actualEndAuto) { delete s.actualEnd; delete s.actualEndAuto; }
         const t = s.taskId && appState.tasks.find(x => x.id === s.taskId);
         if (t) {
           if (s.done && !t.done) {
@@ -4173,7 +4362,10 @@
             afhankelijkheid: String(s.dependency || 'Geen').slice(0, 300),
             klaarCriterium: String(s.criterion || '').slice(0, 400),
             afdeling: String(s.planDept || '').slice(0, 60),
-            geschatteDagen: Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1))
+            geschatteDagen: Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1)),
+            ...(s.zone ? { ruimte: String(s.zone).slice(0, 60) } : {}),
+            ...(isIsoDate(s.fixedDate) ? { vasteDatum: s.fixedDate } : {}),
+            ...(s.manDays > 0 ? { mandagen: s.manDays, mensen: s.crew || 1 } : {})
           }))
         }))
       };
@@ -4314,6 +4506,7 @@
     function buildAiPrompt(brief) {
       const depts = appState.departments.map(d => d.name).join(', ') || 'Algemeen';
       const team = appState.team.map(m => m.name).filter(Boolean).join(', ');
+      const experience = experienceLines().join('\n');
       const lessons = appState.lessons.slice(0, 60).map(l => `- ${String(l.title).slice(0, 90)}: ${String(l.rule).slice(0, 140)}`).join('\n');
       return [
         'Je bent een senior bouwkundig projectleider. Vertaal het onderstaande verbouwplan naar een uitvoerbaar stappenplan voor mijn onderhoud- en verbouwapp.',
@@ -4343,7 +4536,10 @@
         '- "geschatteDagen" is een geheel getal in werkdagen (1 tot 60).',
         `- Gebruik bij "afdeling" een van deze namen: ${depts}.`,
         team ? `- Gebruik bij "verantwoordelijke" bij voorkeur een van deze namen of een rol (bijv. Aannemer, Constructeur): ${team}.` : '- Gebruik bij "verantwoordelijke" een persoon of rol (bijv. Aannemer, Constructeur).',
+        '- Optioneel per stap: "ruimte" (bijv. "Kleedkamer dames"), "vasteDatum" (JJJJ-MM-DD, voor een afspraak met een leverancier die niet meeschuift), "mandagen" en "mensen" (dan worden de werkdagen = mandagen / mensen).',
+        '- Plan realistisch: sloop valt vaak tegen, afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat, twee partijen niet tegelijk in dezelfde ruimte, vloertegels pas als alle wanden klaar zijn, plafond vóór grote inbouw (zoals een sauna), en een stap "Controle en restpunten" vóór de oplevering.',
         '- Geldige JSON: geen komma achter het laatste item, geen opmerkingen, alleen dubbele aanhalingstekens.',
+        experience ? '\nEchte duur uit eerdere eigen projecten (gepland → werkelijk, in werkdagen). Houd hier rekening mee bij "geschatteDagen":\n' + experience : '',
         lessons ? '\nNeem de volgende eigen leerpunten uit eerdere projecten mee als controlestappen op de juiste plek in het plan:\n' + lessons : ''
       ].join('\n').trim();
     }
@@ -4398,6 +4594,11 @@
           const actie = clean(st.actie, 160);
           if (!actie) { errors.push(`${sat}: "actie" ontbreekt.`); return; }
           const rec = { title: actie, assignee: clean(st.verantwoordelijke, 60), dependency: clean(st.afhankelijkheid, 300), criterion: clean(st.klaarCriterium, 400), dept: clean(st.afdeling, 60), days: Math.min(60, Math.max(1, Math.round(Number(st.geschatteDagen)) || 1)) };
+          // Optioneel: ruimte, vaste afspraak, mandagen + aantal mensen
+          const zone = clean(st.ruimte, 60); if (zone) rec.zone = zone;
+          if (isIsoDate(st.vasteDatum)) rec.fixedDate = st.vasteDatum;
+          const md = Math.round(Number(st.mandagen) * 2) / 2;
+          if (md > 0) { rec.manDays = Math.min(400, md); rec.crew = Math.min(20, Math.max(1, Math.round(Number(st.mensen)) || 1)); rec.days = stepDaysFromManDays(rec.manDays, rec.crew); }
           const lack = [['verantwoordelijke', rec.assignee], ['afhankelijkheid', rec.dependency], ['klaarCriterium', rec.criterion]].filter(x => !x[1]).map(x => x[0]);
           if (lack.length) {
             missing++;
@@ -4532,7 +4733,10 @@
             assignee: st.assignee || 'Geert', note: '', done: false, days: st.days, importId,
             ...(st.dependency ? { dependency: st.dependency } : {}),
             ...(st.criterion ? { criterion: st.criterion } : {}),
-            ...(st.dept ? { planDept: matchDeptName(st.dept) || st.dept } : {})
+            ...(st.dept ? { planDept: matchDeptName(st.dept) || st.dept } : {}),
+            ...(st.zone ? { zone: st.zone } : {}),
+            ...(st.fixedDate ? { fixedDate: st.fixedDate } : {}),
+            ...(st.manDays > 0 ? { manDays: st.manDays, crew: st.crew || 1 } : {})
           };
           const m = teamMemberByName(step.assignee);
           if (m) step.memberId = m.id;
@@ -4603,6 +4807,71 @@
       showToast(`Import ongedaan gemaakt (${steps.length} stappen, ${tasks.length} taken${removedProject ? ', project verwijderd' : ''}).`);
     }
 
+    function isIsoDate(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); }
+    // Werkdagen uit mandagen en aantal mensen (afgerond naar boven, minimaal 1)
+    function stepDaysFromManDays(manDays, crew) {
+      return Math.min(60, Math.max(1, Math.ceil(Number(manDays) / Math.max(1, Number(crew) || 1) - 1e-9)));
+    }
+    function updateStepDaysFromManDays() {
+      const md = Number(document.getElementById('es-mandays').value), crew = Number(document.getElementById('es-crew').value) || 1;
+      const hint = document.getElementById('es-days-hint');
+      const days = document.getElementById('es-days');
+      if (md > 0) {
+        const d = stepDaysFromManDays(md, crew);
+        days.value = d; days.readOnly = true; days.classList.add('bg-slate-100');
+        hint.textContent = `${md} mandagen met ${Math.max(1, Math.round(crew))} ${Math.round(crew) > 1 ? 'mensen' : 'persoon'} = ${d} ${d === 1 ? 'werkdag' : 'werkdagen'}.`;
+      } else {
+        days.readOnly = false; days.classList.remove('bg-slate-100');
+        hint.textContent = 'Vul mandagen en mensen in, dan rekent de app de werkdagen uit. Afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat.';
+      }
+    }
+    // Alle ruimtes die in een project voorkomen (stappen en opleverlijst)
+    // Echte duur uit afgeronde stappen van alle projecten, voor betere schattingen
+    function experienceLines() {
+      const out = [];
+      appState.projects.forEach(p => (p.steps || []).forEach(s => {
+        const act = s.done ? stepActualDays(s) : 0;
+        if (!act) return;
+        const plan = Math.max(1, Math.round(Number(s.days)) || 1);
+        const who = s.crew > 1 ? ` (met ${s.crew} man)` : '';
+        if (s.plannedUnknown) out.push({ f: 1.5, line: `- ${String(p.title).slice(0, 60)} • ${String(s.title).slice(0, 90)}: werkelijk ${act}${who} (geplande duur onbekend)` });
+        else out.push({ f: act / plan, line: `- ${String(p.title).slice(0, 60)} • ${String(s.title).slice(0, 90)}: gepland ${plan} → werkelijk ${act}${who}` });
+      }));
+      return out.sort((a, b) => Math.abs(Math.log(b.f)) - Math.abs(Math.log(a.f))).slice(0, 30).map(x => x.line);
+    }
+    function projectZones(p) {
+      const seen = new Map();
+      (p.steps || []).map(s => s.zone).concat((p.punchList || []).map(x => x.zone)).forEach(z => {
+        const v = String(z || '').trim();
+        if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+      });
+      return [...seen.values()].sort((a, b) => a.localeCompare(b, 'nl'));
+    }
+    // Echte duur van een afgeronde stap in werkdagen (0 = onbekend)
+    function stepActualDays(s) {
+      if (isIsoDate(s.actualStart) && isIsoDate(s.actualEnd) && s.actualEnd >= s.actualStart) return countWorkdaysIncl(s.actualStart, s.actualEnd);
+      const d = Math.round(Number(s.actualDays)); // alleen de duur bekend, niet de data
+      return d > 0 ? Math.min(400, d) : 0;
+    }
+    function markStepStarted(projId, stepId) {
+      const p = appState.projects.find(x => x.id === projId);
+      const s = p && p.steps.find(x => x.id === stepId);
+      if (!s || s.done) return;
+      const waiting = openPredecessors(p, s);
+      if (waiting.length && !confirm(`Let op: deze stap wacht nog op:\n• ${waiting.map(w => w.title).slice(0, 5).join('\n• ')}\n\nDie ${waiting.length === 1 ? 'is' : 'zijn'} nog niet klaar. Toch als gestart markeren?`)) return;
+      s.actualStart = getLocalTodayIso();
+      saveAppState();
+      renderActiveProjectDetail();
+      showToast('▶ Stap gestart op ' + fmtNlDate(s.actualStart));
+    }
+    // Voorgaande stappen waar een stap op wacht en die nog niet klaar zijn
+    function openPredecessors(p, s) {
+      const idIndex = new Map(p.steps.map((x, i) => [x.id, i]));
+      const i = idIndex.get(s.id);
+      if (i === undefined) return [];
+      return stepPreds(p.steps, i, idIndex).map(j => p.steps[j]).filter(x => x && !x.done);
+    }
+
     function openEditStepModal(projId, stepId) {
       const p = appState.projects.find(x => x.id === projId);
       const st = p && p.steps.find(x => x.id === stepId);
@@ -4619,6 +4888,15 @@
       document.getElementById('es-crit').value = st.criterion || '';
       document.getElementById('es-plandept').value = st.planDept || '';
       document.getElementById('es-days').value = Math.min(60, Math.max(1, Math.round(Number(st.days)) || 1));
+      document.getElementById('es-mandays').value = st.manDays > 0 ? st.manDays : '';
+      document.getElementById('es-crew').value = st.crew > 0 ? st.crew : '';
+      document.getElementById('es-zone').value = st.zone || '';
+      document.getElementById('es-zone-shared').checked = st.zoneShared === true;
+      document.getElementById('es-fixed').value = isIsoDate(st.fixedDate) ? st.fixedDate : '';
+      document.getElementById('es-actual-start').value = isIsoDate(st.actualStart) ? st.actualStart : '';
+      document.getElementById('es-actual-end').value = isIsoDate(st.actualEnd) ? st.actualEnd : '';
+      document.getElementById('es-zone-list').innerHTML = projectZones(p).map(z => `<option value="${esc(z)}"></option>`).join('');
+      updateStepDaysFromManDays();
       const mode = !Array.isArray(st.after) ? 'vorige' : (st.after.length ? 'gekozen' : 'geen');
       document.getElementById('es-after-mode').value = mode;
       const others = p.steps.filter(x => x.id !== st.id);
@@ -4652,7 +4930,20 @@
       if (crit) st.criterion = crit; else delete st.criterion;
       const pd = document.getElementById('es-plandept').value.trim().slice(0, 60);
       if (pd) st.planDept = matchDeptName(pd) || pd; else delete st.planDept;
+      const aS = document.getElementById('es-actual-start').value, aE = document.getElementById('es-actual-end').value;
+      if (isIsoDate(aS) && isIsoDate(aE) && aE < aS) return showToast('"Echt klaar op" ligt vóór "Echt begonnen op".');
       st.days = Math.min(60, Math.max(1, Math.round(Number(document.getElementById('es-days').value)) || 1));
+      const md = Math.round(Number(document.getElementById('es-mandays').value) * 2) / 2;
+      const crew = Math.round(Number(document.getElementById('es-crew').value));
+      if (md > 0) { st.manDays = Math.min(400, md); st.crew = Math.min(20, Math.max(1, crew || 1)); st.days = stepDaysFromManDays(st.manDays, st.crew); }
+      else { delete st.manDays; delete st.crew; }
+      const zone = document.getElementById('es-zone').value.trim().slice(0, 60);
+      if (zone) st.zone = zone; else delete st.zone;
+      if (document.getElementById('es-zone-shared').checked) st.zoneShared = true; else delete st.zoneShared;
+      const fx = document.getElementById('es-fixed').value;
+      if (isIsoDate(fx)) st.fixedDate = fx; else delete st.fixedDate;
+      if (isIsoDate(aS)) st.actualStart = aS; else delete st.actualStart;
+      if (isIsoDate(aE)) { if (aE !== st.actualEnd) delete st.actualEndAuto; st.actualEnd = aE; } else { delete st.actualEnd; delete st.actualEndAuto; }
       const amode = document.getElementById('es-after-mode').value;
       const prevAfter = JSON.stringify(Array.isArray(st.after) ? st.after : null);
       if (amode === 'vorige') { delete st.after; delete st.afterSource; }
@@ -5800,6 +6091,7 @@
       if (Array.isArray(s.after)) return s.after.map(id => idIndex.get(id)).filter(j => j !== undefined && j !== i);
       return i > 0 ? [i - 1] : [];
     }
+    const FIXED_MIN_MARGIN = 2; // werkdagen marge die je minimaal wilt vóór een vaste afspraak
     // Rekent de planning door in werkdagen: vroegste start, laatste start, speling en kritieke pad
     function planNetwork(steps, startIso, defaultDays) {
       const base = nextWorkdayIso(/^\d{4}-\d{2}-\d{2}$/.test(startIso || '') ? startIso : getLocalTodayIso());
@@ -5809,6 +6101,10 @@
       const days = steps.map(s => Math.min(60, Math.max(1, Math.round(Number(s.days)) || dd)));
       const open = steps.map(s => !s.done);
       const preds = steps.map((s, i) => stepPreds(steps, i, idIndex).filter(j => open[j])); // afgeronde stappen houden niets meer op
+      // Vaste afspraak: de stap begint op die datum, wat er ook gebeurt; gap = werkdagen marge (negatief = te laat)
+      const fixedIdx = steps.map((s, i) => open[i] && /^\d{4}-\d{2}-\d{2}$/.test(s.fixedDate || '')
+        ? Math.max(0, countWorkdaysIncl(base, nextWorkdayIso(s.fixedDate)) - 1) : null);
+      const gap = new Array(n).fill(null);
       const es = new Array(n).fill(null), state = new Array(n).fill(0);
       let cycles = 0;
       const calc = (i) => {
@@ -5819,6 +6115,7 @@
           if (state[j] === 1) { cycles++; return; } // kringverwijzing: deze koppeling negeren
           start = Math.max(start, calc(j) + days[j]);
         });
+        if (fixedIdx[i] !== null) { gap[i] = preds[i].length ? fixedIdx[i] - start : null; start = fixedIdx[i]; }
         es[i] = start; state[i] = 2;
         return start;
       };
@@ -5827,10 +6124,12 @@
       for (let i = 0; i < n; i++) if (open[i]) endIdx = Math.max(endIdx, es[i] + days[i] - 1);
       // Achteruit: laatste start zonder dat de oplevering opschuift
       const succ = Array.from({ length: n }, () => []);
-      for (let i = 0; i < n; i++) if (open[i]) preds[i].forEach(j => { if (es[j] !== null && es[j] + days[j] <= es[i]) succ[j].push(i); });
+      for (let i = 0; i < n; i++) if (open[i]) preds[i].forEach(j => { if (es[j] !== null && (es[j] + days[j] <= es[i] || fixedIdx[i] !== null)) succ[j].push(i); });
       const ls = new Array(n).fill(null);
+      for (let i = 0; i < n; i++) if (fixedIdx[i] !== null) ls[i] = es[i]; // een vaste afspraak schuift niet
       const order = [...Array(n).keys()].filter(i => open[i]).sort((a, b) => es[b] - es[a]);
       order.forEach(i => {
+        if (fixedIdx[i] !== null) return;
         const known = succ[i].filter(k => ls[k] !== null);
         const lf = known.length ? Math.min(...known.map(k => ls[k])) - 1 : endIdx;
         ls[i] = lf - days[i] + 1;
@@ -5840,11 +6139,13 @@
       const byIndex = steps.map((s, i) => {
         if (!open[i]) return { done: true, days: days[i], start: s.date || '', end: '', slack: 0, critical: false };
         const slack = Math.max(0, ls[i] - es[i]);
-        return { days: days[i], es: es[i], start: toDate(es[i]), end: toDate(es[i] + days[i] - 1), slack, critical: slack === 0 };
+        const fx = fixedIdx[i] !== null ? { fixed: true, gap: gap[i], fixedPast: steps[i].fixedDate < base } : {};
+        return { days: days[i], es: es[i], start: toDate(es[i]), end: toDate(es[i] + days[i] - 1), slack, critical: slack === 0, ...fx };
       });
       const byId = new Map(steps.map((s, i) => [s.id, byIndex[i]]));
       const openN = open.filter(Boolean).length;
-      return { byIndex, byId, endIso: endIdx >= 0 ? toDate(endIdx) : '', totalDays: endIdx + 1, sequentialDays: days.filter((d, i) => open[i]).reduce((a, d) => a + d, 0), criticalCount: byIndex.filter(r => r.critical).length, openCount: openN, cycles, base };
+      const fixedIssues = byIndex.map((r, i) => ({ r, s: steps[i] })).filter(x => x.r.fixed && (x.r.fixedPast || (x.r.gap !== null && x.r.gap < FIXED_MIN_MARGIN)));
+      return { fixedIssues, byIndex, byId, endIso: endIdx >= 0 ? toDate(endIdx) : '', totalDays: endIdx + 1, sequentialDays: days.filter((d, i) => open[i]).reduce((a, d) => a + d, 0), criticalCount: byIndex.filter(r => r.critical).length, openCount: openN, cycles, base };
     }
 
     let planDraft = null;
