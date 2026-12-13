@@ -5776,7 +5776,8 @@
       const ls = new Array(n).fill(null);
       const order = [...Array(n).keys()].filter(i => open[i]).sort((a, b) => es[b] - es[a]);
       order.forEach(i => {
-        const lf = succ[i].length ? Math.min(...succ[i].map(k => ls[k])) - 1 : endIdx;
+        const known = succ[i].filter(k => ls[k] !== null);
+        const lf = known.length ? Math.min(...known.map(k => ls[k])) - 1 : endIdx;
         ls[i] = lf - days[i] + 1;
       });
       const dateCache = new Map();
@@ -5853,7 +5854,7 @@
       planDraftDirty = true;
       if (field === 'title') st.title = String(value).slice(0, 160);
       else if (field === 'assignee') st.assignee = String(value).slice(0, 60);
-      else if (field === 'days') st.days = value;
+      else if (field === 'days') st.days = Math.min(60, Math.max(1, Math.round(Number(value)) || 1));
       else if (field === 'include') st.include = !!value;
     }
     function planRemoveStep(i) { planDraftDirty = true; planDraft.splice(i, 1); renderPlanPreview(); }
@@ -6864,8 +6865,10 @@
     }
 
     // ---------- QR scannen in de app ----------
-    let scanStream = null, scanTimer = null, scanBusy = false, scanDetector = null;
+    let scanStream = null, scanTimer = null, scanBusy = false, scanDetector = null, scanSession = 0;
     async function openQrScanner() {
+      const session = ++scanSession;
+      if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
       const modal = document.getElementById('scan-modal');
       const status = document.getElementById('scan-status');
       status.textContent = 'Camera starten…';
@@ -6882,7 +6885,10 @@
         return;
       }
       try {
-        scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        // Intussen gesloten of opnieuw geopend? Dan deze camera meteen weer uit
+        if (session !== scanSession || document.getElementById('scan-modal').classList.contains('hidden')) { stream.getTracks().forEach(t => t.stop()); return; }
+        scanStream = stream;
         const v = document.getElementById('scan-video');
         v.srcObject = scanStream;
         await v.play().catch(() => {});
@@ -6895,6 +6901,7 @@
       }
     }
     function closeQrScanner() {
+      scanSession++;
       clearTimeout(scanTimer); scanTimer = null;
       if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
       const v = document.getElementById('scan-video'); if (v) v.srcObject = null;
@@ -8131,9 +8138,9 @@
           appState = normalizeState({ ...data, cloudConfig: appState.cloudConfig });
           saveAppState();
           renderAll();
-          alert('Backup succesvol hersteld!');
+          alert('Backup succesvol hersteld!' + (document.getElementById('storage-warning') && !document.getElementById('storage-warning').classList.contains('hidden') ? '\n\nLet op: de opslag van deze browser is vol, dus niet alles is bewaard. Zie de melding bovenin.' : ''));
         } catch (err) {
-          alert('Ongeldig backupbestand.');
+          alert('Dit backupbestand kon niet worden hersteld: ' + String(err && err.message || err).slice(0, 160));
         }
       };
       reader.readAsText(file);
@@ -8193,6 +8200,8 @@
         pushToCloudSilent(false);
       } else {
         applyRemotePayload(row.payload);
+        // Er stond niets lokaal open; een eerder ingeplande push zou alleen dezelfde gegevens opnieuw sturen
+        clearTimeout(cloudPushTimer); cloudPushTimer = null; cloudPushQueued = false; cloudPushState = 'ok';
         showToast(auto ? '☁️ Nieuwe gegevens uit de cloud geladen.' : '☁️ Cloud-gegevens geladen.');
       }
       cloudStatus = 'ok';
@@ -8292,9 +8301,11 @@
     // Voegt cloud-gegevens samen met wat hier staat. Slaat lokaal op zonder te pushen; dat doet de aanroeper.
     function mergeRemoteIntoLocal(remotePayload, remoteUpdatedAt) {
       const url = cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url);
-      const { merged, stats } = mergeStates(readSyncBase(url), syncPayload(), remotePayload);
+      // Losse kopie van de cloud-versie, genormaliseerd zoals de app hem zelf zou bewaren
+      const remoteNorm = (() => { const { cloudConfig, ...rest } = normalizeState(JSON.parse(JSON.stringify(remotePayload))); return rest; })();
+      const { merged, stats } = mergeStates(readSyncBase(url), syncPayload(), JSON.parse(JSON.stringify(remoteNorm)));
       appState = normalizeState({ ...merged, cloudConfig: appState.cloudConfig });
-      writeSyncBase(url, remotePayload);             // de cloud-versie is nu verwerkt
+      writeSyncBase(url, remoteNorm);                // de cloud-versie is nu verwerkt
       setLastSync(remoteUpdatedAt || remotePayload.updatedAt || '');
       appState.updatedAt = nextStamp();              // er staat nu iets lokaal dat nog naar de cloud moet
       saveAppState(false);
@@ -8697,7 +8708,7 @@
     function applyRemotePayload(payload) {
       appState = normalizeState({ ...payload, cloudConfig: appState.cloudConfig });
       setLastSync(appState.updatedAt);
-      writeSyncBase(cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url), payload);
+      writeSyncBase(cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url), syncPayload()); // precies wat nu lokaal staat
       saveAppState(false);
       renderAll();
     }
