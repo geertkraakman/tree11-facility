@@ -3980,18 +3980,19 @@
             <datalist id="pl-zone-list">${zones.map(z => `<option value="${esc(z)}"></option>`).join('')}</datalist>
             <input id="pl-access" type="text" maxlength="100" list="pl-access-list" placeholder="Wanneer kun je erbij?" class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs" aria-label="Wanneer kun je erbij" />
             <datalist id="pl-access-list">${PUNCH_ACCESS.map(a => `<option value="${esc(a)}"></option>`).join('')}</datalist>
-            <button type="button" onclick="addPunchItem(${jsArg(p.id)})" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Restpunt</button>
+            <button type="button" onclick="addPunchItem(${jsArg(p.id)})" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap">+ Restpunt</button>
           </div>
           ${groupHtml || '<p class="text-xs text-slate-500">Nog geen restpunten.</p>'}
         </div></details>`;
     }
     function addPunchItem(projId) {
       const p = appState.projects.find(x => x.id === projId);
-      const text = document.getElementById('pl-text').value.trim();
-      if (!p) return;
-      if (!text) { showToast('Vul in wat er nog moet gebeuren.'); document.getElementById('pl-text').focus(); return; }
+      const tEl = document.getElementById('pl-text'), zEl = document.getElementById('pl-zone'), aEl = document.getElementById('pl-access');
+      if (!p || !tEl) return;
+      const text = tEl.value.trim();
+      if (!text) { showToast('Vul in wat er nog moet gebeuren.'); tEl.focus(); return; }
       if (!Array.isArray(p.punchList)) p.punchList = [];
-      const zone = document.getElementById('pl-zone').value.trim().slice(0, 60), access = document.getElementById('pl-access').value.trim().slice(0, 100);
+      const zone = zEl ? zEl.value.trim().slice(0, 60) : '', access = aEl ? aEl.value.trim().slice(0, 100) : '';
       p.punchList.push({ id: 'pl-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text: text.slice(0, 200), ...(zone ? { zone } : {}), ...(access ? { access } : {}), done: false, date: getLocalTodayIso() });
       saveAppState();
       renderActiveProjectDetail();
