@@ -1452,25 +1452,27 @@
   </div>
 
   <!-- MODAL: FOTO'S MAKEN MET DE CAMERA IN DE APP -->
-  <div id="cam-modal" class="hidden fixed inset-0 bg-black z-[65] flex flex-col">
+  <div id="cam-modal" class="hidden fixed inset-0 bg-black z-[65] flex flex-col w-full max-w-[100vw] h-[100dvh] overflow-hidden" style="padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);">
     <div class="flex items-center justify-between px-4 pt-4 pb-2 text-white">
       <div class="font-extrabold text-base">📸 Foto's maken</div>
       <button type="button" onclick="closeInAppCamera(false)" aria-label="Camera sluiten zonder foto's" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white font-bold text-xl">✕</button>
     </div>
-    <div class="relative flex-1 flex items-center justify-center overflow-hidden">
-      <video id="cam-video" playsinline muted autoplay class="max-w-full max-h-full"></video>
+    <div class="relative flex-1 min-h-0 min-w-0 flex items-center justify-center overflow-hidden">
+      <video id="cam-video" playsinline muted autoplay class="w-full h-full object-contain"></video>
       <div id="cam-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
     </div>
-    <div id="cam-shots" class="flex gap-2 overflow-x-auto px-4 pt-2 min-h-[4.5rem]"></div>
-    <div class="px-4 pb-6 pt-2 space-y-2 text-center">
-      <div id="cam-status" class="text-xs font-semibold text-white/90" role="status"></div>
-      <div class="flex items-center justify-between gap-3">
-        <button type="button" id="cam-flip" onclick="flipInAppCamera()" aria-label="Wissel tussen voor- en achtercamera" class="min-w-[52px] min-h-[52px] rounded-full bg-white/15 hover:bg-white/25 text-white text-xl">🔄</button>
-        <button type="button" id="cam-shutter" onclick="takeInAppPhoto()" aria-label="Foto maken" class="w-[76px] h-[76px] rounded-full border-[5px] border-white bg-white/30 active:bg-white/70"></button>
-        <button type="button" id="cam-done" onclick="closeInAppCamera(true)" class="min-w-[64px] min-h-[52px] px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-extrabold">Klaar</button>
+    <div id="cam-shots" class="shrink-0 flex gap-2 overflow-x-auto px-4 pt-2 min-h-[4.5rem]"></div>
+    <div class="shrink-0 px-3 pt-2 space-y-2 text-center" style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom));">
+      <div id="cam-status" class="text-xs font-semibold text-white/90 break-words" role="status"></div>
+      <div class="grid grid-cols-3 items-center gap-2">
+        <button type="button" id="cam-flip" onclick="flipInAppCamera()" aria-label="Wissel tussen voor- en achtercamera" class="justify-self-start w-[52px] h-[52px] rounded-full bg-white/15 hover:bg-white/25 text-white text-xl">🔄</button>
+        <button type="button" id="cam-shutter" onclick="takeInAppPhoto()" aria-label="Foto maken" class="justify-self-center w-[72px] h-[72px] rounded-full border-[5px] border-white bg-white/30 active:bg-white/70 disabled:opacity-40"></button>
+        <button type="button" id="cam-done" onclick="closeInAppCamera(true)" class="relative justify-self-end min-w-0 max-w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-extrabold whitespace-nowrap">Klaar</button>
       </div>
     </div>
-    <input id="cam-native-input" type="file" accept="image/*" capture="environment" onchange="nativeCameraFallback(this.files); this.value=''" class="hidden" aria-hidden="true" tabindex="-1" />
+    <!-- Terugval: niet display:none (sommige Android-browsers negeren dan de tik), maar onzichtbaar -->
+    <input id="cam-native-input" type="file" accept="image/*" capture="environment" onchange="nativeCameraFallback(this.files); this.value=''" class="sr-only" aria-hidden="true" tabindex="-1" />
+    <input id="cam-native-pick" type="file" accept="image/*" multiple onchange="nativeCameraFallback(this.files); this.value=''" class="sr-only" aria-hidden="true" tabindex="-1" />
   </div>
 
   <!-- MODAL: QR-CODE SCANNEN MET DE CAMERA -->
@@ -6944,9 +6946,18 @@
       if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
       status.textContent = 'Camera starten…';
       document.getElementById('cam-shutter').disabled = true;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return useNativeCamera('Deze browser geeft de app geen toegang tot de camera.');
+      if (!window.isSecureContext) return useNativeCamera('De camera werkt alleen als de app via https geopend is.', 'onveilig');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return useNativeCamera('Deze browser geeft de app geen toegang tot de camera.', 'geen-api');
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        } catch (e1) {
+          // Sommige toestellen weigeren de gevraagde instellingen: nog één keer met de eenvoudigste vraag
+          if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1;
+          if (session !== camSession) return;
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
         if (session !== camSession || document.getElementById('cam-modal').classList.contains('hidden')) { stream.getTracks().forEach(t => t.stop()); return; }
         camStream = stream;
         const v = document.getElementById('cam-video');
@@ -6956,17 +6967,36 @@
         document.getElementById('cam-shutter').disabled = false;
         status.textContent = `Tik op de witte knop. Nog ${camOpts.max - camShots.length} ${camOpts.max - camShots.length === 1 ? 'foto' : "foto's"} mogelijk.`;
       } catch (e) {
-        useNativeCamera(e && e.name === 'NotAllowedError' ? 'Geen toegang tot de camera in de app.' : 'De camera kon niet starten in de app.');
+        if (session !== camSession) return;
+        const n = e && e.name;
+        if (n === 'NotAllowedError' || n === 'SecurityError') useNativeCamera('De camera is geblokkeerd voor deze app.', 'geweigerd');
+        else if (n === 'NotFoundError' || n === 'OverconstrainedError') useNativeCamera('Er is geen camera gevonden op dit toestel.', 'geen-camera');
+        else if (n === 'NotReadableError' || n === 'AbortError') useNativeCamera('De camera is bezet door een andere app.', 'bezet');
+        else useNativeCamera('De camera kon niet starten in de app.', 'onbekend');
       }
     }
     // Camera in de app werkt niet: gebruik de gewone camera van de telefoon
-    function useNativeCamera(reason) {
-      const input = document.getElementById('cam-native-input');
-      input.setAttribute('capture', camFacing === 'user' ? 'user' : 'environment');
+    // Geen automatische klik: telefoons openen de camera alleen na een echte tik. De knoppen zijn <label>s
+    // die rechtstreeks aan de bestandsvelden gekoppeld zijn; dat werkt ook als JavaScript-klikken worden geblokkeerd.
+    function useNativeCamera(reason, cause) {
+      document.getElementById('cam-native-input').setAttribute('capture', camFacing === 'user' ? 'user' : 'environment');
       document.getElementById('cam-shutter').disabled = true;
-      // Een telefoon opent de camera soms alleen na een directe tik; daarom altijd ook een knop
-      document.getElementById('cam-status').innerHTML = `${esc(reason)}<br><button type="button" onclick="document.getElementById('cam-native-input').click()" class="mt-2 min-h-[48px] px-5 rounded-2xl bg-white text-slate-900 text-sm font-extrabold">📷 Open camera van telefoon</button>`;
-      try { input.click(); } catch (e) {}
+      const help = {
+        geweigerd: /android/i.test(navigator.userAgent)
+          ? 'Zet het aan: tik op het slotje naast het webadres → Rechten → Camera → Toestaan. Bij de geïnstalleerde app: Instellingen → Apps → TREE11 (of Chrome) → Rechten → Camera.'
+          : 'Zet het aan: Instellingen → Apps → Safari → Camera → Vraag of Sta toe. In Safari kan het ook via aA → Website-instellingen → Camera.',
+        bezet: 'Sluit andere apps die de camera gebruiken en probeer opnieuw.',
+        onveilig: 'Open de app via het gewone https-adres.'
+      }[cause] || '';
+      const btn = 'inline-flex items-center justify-center min-h-[48px] px-4 rounded-2xl text-sm font-extrabold cursor-pointer';
+      document.getElementById('cam-status').innerHTML = `
+        <div class="text-sm font-bold">${esc(reason)}</div>
+        ${help ? `<div class="mt-1 text-[11px] font-medium text-white/75">${esc(help)}</div>` : ''}
+        <div class="mt-2 flex flex-wrap justify-center gap-2">
+          <label for="cam-native-input" class="${btn} bg-white text-slate-900">📷 Open camera van telefoon</label>
+          <label for="cam-native-pick" class="${btn} bg-white/15 text-white">🖼️ Kies foto</label>
+          ${cause !== 'onveilig' && cause !== 'geen-api' ? `<button type="button" onclick="startInAppCamera()" class="${btn} bg-white/15 text-white">🔁 Opnieuw proberen</button>` : ''}
+        </div>`;
     }
     function nativeCameraFallback(files) {
       if (!camOpts || camClosing) return;
@@ -7015,7 +7045,9 @@
     function renderCamShots() {
       const box = document.getElementById('cam-shots');
       box.innerHTML = camShots.map((s, i) => `<div class="relative shrink-0"><img src="${esc(s.url)}" alt="Gemaakte foto ${i + 1}" class="w-16 h-16 object-cover rounded-xl border-2 border-white" /><button type="button" onclick="removeCamShot(${i})" aria-label="Foto ${i + 1} weggooien" class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-rose-600 text-white text-xs font-bold">✕</button></div>`).join('');
-      document.getElementById('cam-done').textContent = camShots.length ? `Klaar (${camShots.length})` : 'Klaar';
+      const done = document.getElementById('cam-done');
+      done.innerHTML = 'Klaar' + (camShots.length ? `<span class="absolute -top-2 -right-1 min-w-[22px] h-[22px] px-1 rounded-full bg-white text-emerald-700 text-[11px] leading-[22px] font-extrabold">${camShots.length}</span>` : '');
+      done.setAttribute('aria-label', camShots.length ? `Klaar, ${camShots.length} ${camShots.length === 1 ? 'foto' : "foto's"} toevoegen` : 'Klaar');
     }
     function closeInAppCamera(keep) {
       if (camClosing) return; // dubbel tikken op Klaar
