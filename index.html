@@ -1440,6 +1440,17 @@
               <input id="es-days" type="number" min="1" max="60" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="es-days-low" class="block text-[11px] font-bold text-slate-600 mb-1">Kort (alles mee)</label>
+              <input id="es-days-low" type="number" min="1" max="60" step="1" placeholder="werkdagen" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label for="es-days-high" class="block text-[11px] font-bold text-slate-600 mb-1">Lang (tegenvallers)</label>
+              <input id="es-days-high" type="number" min="1" max="60" step="1" placeholder="werkdagen" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <div id="es-experience" class="hidden text-[11px] bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-amber-950"></div>
           <p id="es-days-hint" class="text-[11px] text-slate-500">Vul mandagen en mensen in, dan rekent de app de werkdagen uit. Afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat.</p>
         </div>
         <div class="rounded-2xl border border-slate-200 p-3 space-y-2">
@@ -4069,6 +4080,15 @@
       const conflictById = new Map();
       conflicts.forEach(c => { [[c.a, c.b], [c.b, c.a]].forEach(([x, y]) => { if (!conflictById.has(x.id)) conflictById.set(x.id, []); conflictById.get(x.id).push(y); }); });
       const startedEarly = p.steps.filter(s => !s.done && isIsoDate(s.actualStart) && openPredecessors(p, s).length);
+      const fc = net && net.openCount ? planForecast(p.steps, netStart) : null;
+      const fcHtml = fc ? `
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1">
+            <div class="text-xs font-extrabold text-slate-900">🎯 Waarschijnlijk klaar ${esc(fmtNlDate(fc.likely))} • uiterlijk ${esc(fmtNlDate(fc.latest))} <span class="font-semibold text-slate-500">(buffer ${fc.buffer} ${fc.buffer === 1 ? 'werkdag' : 'werkdagen'})</span></div>
+            ${p.deadline ? (fc.latest > p.deadline
+              ? `<div class="text-[11px] font-bold ${fc.likely > p.deadline ? 'text-rose-700' : 'text-amber-800'}">⚠️ ${fc.likely > p.deadline ? 'Waarschijnlijk wordt de oplevering niet gehaald.' : 'De oplevering is krap: zonder buffer.'} Realistische opleverdatum: ${esc(fmtNlDate(fc.latest))}.</div>`
+              : `<div class="text-[11px] font-bold text-emerald-700">✓ De oplevering (${esc(fmtNlDate(p.deadline))}) is haalbaar, inclusief buffer.</div>`) : `<div class="text-[11px] text-slate-600">Tip: zet de oplevering op ${esc(fmtNlDate(fc.latest))} of later, dan hoeft niemand elkaar aan het eind in de weg te lopen.</div>`}
+            <div class="text-[11px] text-slate-500">Gerekend met kort / gewoon / lang van ${fc.spread} van ${fc.open} open ${fc.open === 1 ? 'stap' : 'stappen'}.${fc.spread < fc.open ? ' Vul bij de andere stappen via ✏️ ook kort en lang in voor een betere prognose.' : ''} De buffer staat één keer aan het eind, niet op elke stap.</div>
+          </div>` : (net && net.openCount ? `<div class="text-[11px] text-slate-500">Tip: vul bij stappen via ✏️ ook een korte en lange duur in. Dan rekent de app uit wanneer het project waarschijnlijk en uiterlijk klaar is.</div>` : '');
       const textNotLinked = p.steps.filter(s => !s.done && !Array.isArray(s.after) && String(s.dependency || '').trim()).length;
       const planBar = (net && net.openCount) ? `
         <div class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-sm">
@@ -4076,6 +4096,7 @@
             <div class="font-extrabold text-sm text-slate-900">📆 Klaar op ${esc(fmtNlDate(net.endIso))} <span class="font-semibold text-slate-500">• ${net.totalDays} werkdagen${net.totalDays < net.sequentialDays ? ` (achter elkaar ${net.sequentialDays})` : ''}</span></div>
             ${p.deadline ? (net.endIso > p.deadline ? `<span class="text-xs font-bold text-rose-700">⚠️ ${diffDaysIso(p.deadline, net.endIso)} dgn na de oplevering</span>` : `<span class="text-xs font-bold text-emerald-700">✓ Haalt de oplevering</span>`) : ''}
           </div>
+          ${fcHtml}
           <div class="text-[11px] text-slate-600">🔴 ${net.criticalCount} van ${net.openCount} open ${net.openCount === 1 ? 'stap ligt' : 'stappen liggen'} op het kritieke pad: loopt daar iets uit, dan schuift de oplevering op. De andere stappen hebben speling.${storedEnd && storedEnd !== net.endIso ? ` <strong>De data in de lijst lopen nu tot ${esc(fmtNlDate(storedEnd))}; kies "🔄 Planning herberekenen" om ze bij te werken.</strong>` : ''}</div>
           ${net.cycles ? '<div class="text-[11px] font-bold text-amber-800">⚠️ Twee of meer stappen wachten op elkaar (kringverwijzing). Pas bij die stappen ⛓ aan.</div>' : ''}
           ${net.fixedIssues.map(x => `<div class="text-[11px] font-bold ${x.r.gap !== null && x.r.gap >= 0 && !x.r.fixedPast ? 'text-amber-800' : 'text-rose-700'}">${esc(fixedIssueText(x))}</div>`).join('')}
@@ -4094,7 +4115,8 @@
         if (r && !r.done) {
           parts.push(r.critical ? '<span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold">🔴 kritiek</span>' : `<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 font-bold">speling ${r.slack} ${r.slack === 1 ? 'dag' : 'dgn'}</span>`);
         }
-        parts.push(`<span>⏱ ${Math.max(1, Math.round(Number(s.days)) || 1)} wd${s.manDays > 0 ? ` (${String(s.manDays).replace('.', ',')} mandagen, ${s.crew || 1} ${(s.crew || 1) > 1 ? 'man' : 'persoon'})` : ''}</span>`);
+        const sp = stepSpread(s);
+        parts.push(`<span>⏱ ${sp.m} wd${sp.has ? ` <span class="text-slate-400">(${sp.l}–${sp.h})</span>` : ''}${s.manDays > 0 ? ` (${String(s.manDays).replace('.', ',')} mandagen, ${s.crew || 1} ${(s.crew || 1) > 1 ? 'man' : 'persoon'})` : ''}</span>`);
         if (s.zone) parts.push(`<span class="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-800 font-bold">📍 ${esc(s.zone)}</span>`);
         if (r && r.fixed) parts.push(`<span class="px-1.5 py-0.5 rounded-md font-bold ${r.fixedPast || (r.gap !== null && r.gap < 0) ? 'bg-rose-100 text-rose-800' : r.gap !== null && r.gap < FIXED_MIN_MARGIN ? 'bg-amber-100 text-amber-900' : 'bg-indigo-50 text-indigo-800'}">📌 vaste afspraak ${esc(fmtNlDate(s.fixedDate))}${r.gap !== null ? (r.gap < 0 ? ` • ${-r.gap} wd te laat` : ` • marge ${r.gap} wd`) : ''}</span>`);
         const clash = conflictById.get(s.id);
@@ -4366,7 +4388,9 @@
             geschatteDagen: Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1)),
             ...(s.zone ? { ruimte: String(s.zone).slice(0, 60) } : {}),
             ...(isIsoDate(s.fixedDate) ? { vasteDatum: s.fixedDate } : {}),
-            ...(s.manDays > 0 ? { mandagen: s.manDays, mensen: s.crew || 1 } : {})
+            ...(s.manDays > 0 ? { mandagen: s.manDays, mensen: s.crew || 1 } : {}),
+            ...(s.daysLow > 0 ? { kortDagen: s.daysLow } : {}),
+            ...(s.daysHigh > 0 ? { langDagen: s.daysHigh } : {})
           }))
         }))
       };
@@ -4537,6 +4561,7 @@
         '- "geschatteDagen" is een geheel getal in werkdagen (1 tot 60).',
         `- Gebruik bij "afdeling" een van deze namen: ${depts}.`,
         team ? `- Gebruik bij "verantwoordelijke" bij voorkeur een van deze namen of een rol (bijv. Aannemer, Constructeur): ${team}.` : '- Gebruik bij "verantwoordelijke" een persoon of rol (bijv. Aannemer, Constructeur).',
+        '- Geef bij elke stap ook "kortDagen" (als alles meezit) en "langDagen" (met tegenvallers), in werkdagen; "geschatteDagen" is de gewone verwachting daartussen.',
         '- Optioneel per stap: "ruimte" (bijv. "Kleedkamer dames"), "vasteDatum" (JJJJ-MM-DD, voor een afspraak met een leverancier die niet meeschuift), "mandagen" en "mensen" (dan worden de werkdagen = mandagen / mensen).',
         '- Plan realistisch: sloop valt vaak tegen, afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat, twee partijen niet tegelijk in dezelfde ruimte, vloertegels pas als alle wanden klaar zijn, plafond vóór grote inbouw (zoals een sauna), en een stap "Controle en restpunten" vóór de oplevering.',
         '- Geldige JSON: geen komma achter het laatste item, geen opmerkingen, alleen dubbele aanhalingstekens.',
@@ -4597,9 +4622,12 @@
           const rec = { title: actie, assignee: clean(st.verantwoordelijke, 60), dependency: clean(st.afhankelijkheid, 300), criterion: clean(st.klaarCriterium, 400), dept: clean(st.afdeling, 60), days: Math.min(60, Math.max(1, Math.round(Number(st.geschatteDagen)) || 1)) };
           // Optioneel: ruimte, vaste afspraak, mandagen + aantal mensen
           const zone = clean(st.ruimte, 60); if (zone) rec.zone = zone;
+          const kort = Math.round(Number(st.kortDagen)), lang = Math.round(Number(st.langDagen));
           if (isIsoDate(st.vasteDatum)) rec.fixedDate = st.vasteDatum;
           const md = Math.round(Number(st.mandagen) * 2) / 2;
           if (md > 0) { rec.manDays = Math.min(400, md); rec.crew = Math.min(20, Math.max(1, Math.round(Number(st.mensen)) || 1)); rec.days = stepDaysFromManDays(rec.manDays, rec.crew); }
+          if (kort > 0) rec.daysLow = Math.min(rec.days, Math.min(60, kort));
+          if (lang > 0) rec.daysHigh = Math.max(rec.days, Math.min(60, lang));
           const lack = [['verantwoordelijke', rec.assignee], ['afhankelijkheid', rec.dependency], ['klaarCriterium', rec.criterion]].filter(x => !x[1]).map(x => x[0]);
           if (lack.length) {
             missing++;
@@ -4737,7 +4765,9 @@
             ...(st.dept ? { planDept: matchDeptName(st.dept) || st.dept } : {}),
             ...(st.zone ? { zone: st.zone } : {}),
             ...(st.fixedDate ? { fixedDate: st.fixedDate } : {}),
-            ...(st.manDays > 0 ? { manDays: st.manDays, crew: st.crew || 1 } : {})
+            ...(st.manDays > 0 ? { manDays: st.manDays, crew: st.crew || 1 } : {}),
+            ...(st.daysLow > 0 ? { daysLow: st.daysLow } : {}),
+            ...(st.daysHigh > 0 ? { daysHigh: st.daysHigh } : {})
           };
           const m = teamMemberByName(step.assignee);
           if (m) step.memberId = m.id;
@@ -4826,6 +4856,54 @@
         hint.textContent = 'Vul mandagen en mensen in, dan rekent de app de werkdagen uit. Afwerkwerk (bankjes, kapstokken, kitten) wordt vaak onderschat.';
       }
     }
+    // ---------- Duur met marge (kort / gewoon / lang) ----------
+    function stepSpread(s) {
+      const m = Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1));
+      const l = s.daysLow > 0 ? Math.min(m, Math.round(s.daysLow)) : m;
+      const hgh = s.daysHigh > 0 ? Math.max(m, Math.round(s.daysHigh)) : m;
+      return { l, m, h: hgh, e: (l + 4 * m + hgh) / 6, has: l !== m || hgh !== m };
+    }
+    // Prognose: plannen met de verwachte duur, plus één buffer aan het eind (wortel uit de som van de kwadraten van de tegenvallers op het kritieke pad)
+    function planForecast(steps, startIso) {
+      const open = steps.filter(s => !s.done);
+      const spread = open.filter(s => stepSpread(s).has).length;
+      if (!spread) return null;
+      const exp = steps.map(s => { const sp = stepSpread(s); return { ...s, days: Math.max(1, Math.round(sp.e)), _sp: sp }; });
+      const net = planNetwork(exp, startIso, 1);
+      let ssq = 0;
+      exp.forEach((s, i) => { const r = net.byIndex[i]; if (!r.done && r.critical) ssq += Math.pow(s._sp.h - s._sp.e, 2); });
+      const buffer = Math.ceil(Math.sqrt(ssq) - 1e-9);
+      return { likely: net.endIso, latest: buffer ? addWorkdaysIso(net.endIso, buffer) : net.endIso, buffer, spread, open: open.length, net };
+    }
+    // Zoekt een vergelijkbare afgeronde stap met bekende echte duur (eigen ervaring)
+    function stepExperience(p, st) {
+      const GENERIC = new Set(['plaatsen', 'platsen', 'monteren', 'aanbrengen', 'maken', 'leveren', 'installeren', 'verwijderen', 'controleren', 'controle', 'voorbereiding', 'voorbereiden', 'werkzaamheden', 'nieuwe', 'nieuw', 'oude', 'ruimte', 'ruimtes', 'afwerken', 'afwerking', 'opleveren', 'oplevering', 'zetten', 'halen', 'regelen', 'bestellen']);
+      const mine = depStems(st.title).filter(w => !GENERIC.has(w));
+      if (!mine.length) return null;
+      let best = null;
+      appState.projects.forEach(pp => (pp.steps || []).forEach(s => {
+        if (s === st || !s.done) return;
+        const act = stepActualDays(s);
+        if (!act) return;
+        const theirs = depWords(s.title);
+        const score = mine.reduce((a, w) => a + depWordScore(w, theirs), 0);
+        if (score < 2) return;
+        const plan = s.plannedUnknown ? 0 : Math.max(1, Math.round(Number(s.days)) || 1);
+        if (!best || score > best.score) best = { score, s, project: pp.title, act, plan, f: plan ? act / plan : 0 };
+      }));
+      return best;
+    }
+    function renderStepExperience(p, st) {
+      const box = document.getElementById('es-experience');
+      const x = stepExperience(p, st);
+      if (!x) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      const m = Math.min(60, Math.max(1, Math.round(Number(st.days)) || 1));
+      const sugg = x.f > 1 ? Math.min(60, Math.round(m * x.f)) : 0;
+      box.innerHTML = `📚 <strong>Eigen ervaring:</strong> "${esc(shortTitle(x.s.title, 60))}" (${esc(shortTitle(x.project, 40))}) ${x.plan ? `was gepland op ${x.plan} en duurde ${x.act} werkdagen (×${(Math.round(x.f * 10) / 10).toString().replace('.', ',')})` : `duurde ${x.act} werkdagen`}.`
+        + (sugg > m ? `<div class="mt-1.5"><button type="button" onclick="document.getElementById('es-days-high').value=${sugg}" class="min-h-[40px] px-3 rounded-lg bg-white border border-amber-300 text-amber-950 font-bold">Gebruik ${sugg} werkdagen als "lang"</button></div>` : '');
+      box.classList.remove('hidden');
+    }
+
     // Alle ruimtes die in een project voorkomen (stappen en opleverlijst)
     // Echte duur uit afgeronde stappen van alle projecten, voor betere schattingen
     function experienceLines() {
@@ -4889,6 +4967,9 @@
       document.getElementById('es-crit').value = st.criterion || '';
       document.getElementById('es-plandept').value = st.planDept || '';
       document.getElementById('es-days').value = Math.min(60, Math.max(1, Math.round(Number(st.days)) || 1));
+      document.getElementById('es-days-low').value = st.daysLow > 0 ? st.daysLow : '';
+      document.getElementById('es-days-high').value = st.daysHigh > 0 ? st.daysHigh : '';
+      renderStepExperience(p, st);
       document.getElementById('es-mandays').value = st.manDays > 0 ? st.manDays : '';
       document.getElementById('es-crew').value = st.crew > 0 ? st.crew : '';
       document.getElementById('es-zone').value = st.zone || '';
@@ -4938,6 +5019,10 @@
       const crew = Math.round(Number(document.getElementById('es-crew').value));
       if (md > 0) { st.manDays = Math.min(400, md); st.crew = Math.min(20, Math.max(1, crew || 1)); st.days = stepDaysFromManDays(st.manDays, st.crew); }
       else { delete st.manDays; delete st.crew; }
+      const lo = Math.round(Number(document.getElementById('es-days-low').value)), hi = Math.round(Number(document.getElementById('es-days-high').value));
+      if (lo > 0) st.daysLow = Math.min(st.days, Math.min(60, lo)); else delete st.daysLow;
+      if (hi > 0) st.daysHigh = Math.max(st.days, Math.min(60, hi)); else delete st.daysHigh;
+      const clampNote = (lo > 0 && lo > st.days) || (hi > 0 && hi < st.days) ? ' Kort mag niet langer zijn dan gewoon en lang niet korter; dat is aangepast.' : '';
       const zone = document.getElementById('es-zone').value.trim().slice(0, 60);
       if (zone) st.zone = zone; else delete st.zone;
       if (document.getElementById('es-zone-shared').checked) st.zoneShared = true; else delete st.zoneShared;
@@ -4967,7 +5052,7 @@
       closeModal('edit-step-modal');
       saveAppState();
       renderAll();
-      showToast('Stap bijgewerkt ✓');
+      showToast('Stap bijgewerkt ✓' + clampNote);
     }
     // Verplaatst een stap binnen zijn fase (ruilt van plaats met de buurstap)
     function moveProjectStep(projId, stepId, dir) {
@@ -6561,6 +6646,8 @@
           ? `<div class="font-bold text-amber-800">⚠️ ${over} ${over === 1 ? 'dag' : 'dagen'} na de gewenste oplevering (${fmtNlDate(p.deadline)}).</div>`
           : `<div class="font-bold text-emerald-700">✓ Past binnen de oplevering (${fmtNlDate(p.deadline)}).</div>`;
       }
+      const fcR = planForecast(p.steps, document.getElementById('rp-start').value);
+      if (fcR) html += `<div class="font-bold text-slate-800">🎯 Met marge: waarschijnlijk klaar ${fmtNlDate(fcR.likely)}, uiterlijk ${fmtNlDate(fcR.latest)} (buffer ${fcR.buffer} ${fcR.buffer === 1 ? 'werkdag' : 'werkdagen'}).</div>`;
       html += '<div class="text-slate-500">Eerste stappen: ' + r.items.slice(0, 3).map(i => `${esc(i.step.title)} (${fmtNlDate(i.start)})`).join(' • ') + (r.items.length > 3 ? ' …' : '') + '</div>';
       box.innerHTML = html;
     }
