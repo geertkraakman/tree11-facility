@@ -4859,8 +4859,9 @@
     // ---------- Duur met marge (kort / gewoon / lang) ----------
     function stepSpread(s) {
       const m = Math.min(60, Math.max(1, Math.round(Number(s.days)) || 1));
-      const l = s.daysLow > 0 ? Math.min(m, Math.round(s.daysLow)) : m;
-      const hgh = s.daysHigh > 0 ? Math.max(m, Math.round(s.daysHigh)) : m;
+      const lo = Number(s.daysLow), hi = Number(s.daysHigh);
+      const l = Number.isFinite(lo) && lo > 0 ? Math.min(m, Math.round(lo)) : m;
+      const hgh = Number.isFinite(hi) && hi > 0 ? Math.max(m, Math.round(hi)) : m;
       return { l, m, h: hgh, e: (l + 4 * m + hgh) / 6, has: l !== m || hgh !== m };
     }
     // Prognose: plannen met de verwachte duur, plus één buffer aan het eind (wortel uit de som van de kwadraten van de tegenvallers op het kritieke pad)
@@ -4868,10 +4869,11 @@
       const open = steps.filter(s => !s.done);
       const spread = open.filter(s => stepSpread(s).has).length;
       if (!spread) return null;
+      // Dezelfde afgeronde verwachte duur voor de planning én voor de tegenvaller, zodat de buffer aansluit op de doorgerekende data
       const exp = steps.map(s => { const sp = stepSpread(s); return { ...s, days: Math.max(1, Math.round(sp.e)), _sp: sp }; });
       const net = planNetwork(exp, startIso, 1);
       let ssq = 0;
-      exp.forEach((s, i) => { const r = net.byIndex[i]; if (!r.done && r.critical) ssq += Math.pow(s._sp.h - s._sp.e, 2); });
+      exp.forEach((s, i) => { const r = net.byIndex[i]; if (!r.done && r.critical) ssq += Math.pow(Math.max(0, s._sp.h - s.days), 2); });
       const buffer = Math.ceil(Math.sqrt(ssq) - 1e-9);
       return { likely: net.endIso, latest: buffer ? addWorkdaysIso(net.endIso, buffer) : net.endIso, buffer, spread, open: open.length, net };
     }
