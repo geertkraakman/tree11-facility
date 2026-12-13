@@ -149,6 +149,14 @@
       #print-sheet h1 { font-size: 20pt; font-weight: 800; margin: 0 0 2pt; }
       #print-sheet h2 { font-size: 12pt; font-weight: 800; margin: 14pt 0 5pt; padding-bottom: 2pt; border-bottom: 1.5pt solid #3B4622; color: #3B4622; break-after: avoid; }
       #print-sheet h3 { font-size: 10pt; font-weight: 800; margin: 9pt 0 3pt; text-transform: uppercase; letter-spacing: .04em; color: #444; break-after: avoid; }
+      #print-sheet .qr-labels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+      #print-sheet .qr-label { border: .6pt dashed #999; border-radius: 3mm; padding: 3mm; text-align: center; break-inside: avoid; }
+      #print-sheet .qr-label svg { width: 38mm; height: 38mm; display: block; margin: 0 auto 1.5mm; }
+      #print-sheet .qr-label .ql-name { font-size: 11pt; font-weight: 800; line-height: 1.2; }
+      #print-sheet .qr-label .ql-dept { font-size: 8.5pt; color: #444; }
+      #print-sheet .qr-label .ql-hint { font-size: 7.5pt; margin-top: 1mm; color: #3B4622; font-weight: 700; }
+      #print-sheet .qr-label.ql-big svg { width: 70mm; height: 70mm; }
+      #print-sheet .qr-label.ql-big .ql-name { font-size: 16pt; }
       #print-sheet .ps-brand { font-size: 9pt; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #3B4622; }
       #print-sheet .ps-meta { display: flex; flex-wrap: wrap; gap: 4pt 18pt; margin: 6pt 0; font-size: 10pt; }
       #print-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -202,6 +210,7 @@
         <span id="quick-login-label">⚡ Direct openen als Geert (Beheerder)</span>
       </button>
       <div id="login-cloud-note" class="hidden -mt-3 mb-5 text-xs text-slate-600 text-center"></div>
+      <div id="login-scan-note" class="hidden mb-5 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5 text-center" role="status"></div>
 
       <div id="team-login-sep" class="relative flex py-2 items-center mb-5">
         <div class="flex-grow border-t border-slate-200"></div>
@@ -611,6 +620,9 @@
             <button onclick="openSuppliersModal()" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm">
               🏭 Leveranciers
             </button>
+            <button type="button" id="print-qr-labels-btn" onclick="printEquipmentQrLabels()" title="Print QR-labels van de apparaten die nu in de lijst staan" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm">
+              🏷️ QR-labels printen
+            </button>
             <button onclick="openNewEquipmentModal()" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
               + Apparaat toevoegen
             </button>
@@ -872,6 +884,7 @@
 
       <!-- Stap 1: melding invoeren -->
       <div id="fault-step-input" class="space-y-3">
+        <div id="fault-scan-info" class="hidden text-xs bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5 space-y-1" role="status"></div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Afdeling</label>
           <select id="fault-dept" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"></select>
@@ -1401,6 +1414,27 @@
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeModal('edit-step-modal')" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Annuleren</button>
         <button type="button" onclick="saveEditedStep()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Opslaan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: QR-CODE VAN EEN APPARAAT -->
+  <div id="qr-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-sm w-full shadow-2xl max-h-[94vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
+        <h3 class="font-extrabold text-lg text-slate-900">🏷️ QR-code</h3>
+        <button type="button" onclick="closeModal('qr-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <div class="px-5 py-4 space-y-3 text-center">
+        <div id="qr-modal-code" class="mx-auto w-[220px] h-[220px]"></div>
+        <div id="qr-modal-name" class="font-extrabold text-base text-slate-900 break-words"></div>
+        <div id="qr-modal-dept" class="text-xs text-slate-500"></div>
+        <p class="text-[11px] text-slate-600">Scan met de camera van je telefoon: de app opent direct met een storingsmelding voor dit apparaat.</p>
+        <div id="qr-modal-warn" class="hidden text-left text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+        <div class="flex flex-wrap justify-center gap-2 pt-1">
+          <button type="button" id="qr-modal-print" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">🖨️ Label printen</button>
+          <button type="button" id="qr-modal-copy" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🔗 Link kopiëren</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2493,6 +2527,7 @@
       // Direct na inloggen tonen we het 8-tegel startscherm van TREE11
       openDepartmentHomeScreen();
       updateBackupStatus();
+      if (peekPendingScan()) setTimeout(handlePendingScan, 150);
     }
 
     function logoutUser() {
@@ -6372,6 +6407,7 @@
           ${eq.status !== 'Operationeel' ? `<button type="button" onclick="openFaultForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold">🛠️ Storing melden voor dit apparaat</button>` : ''}
           ${eq.status === 'Operationeel' && ['verlopen', 'binnenkort'].includes(maintInfo(eq).key) ? `<button type="button" onclick="openMaintenanceTaskForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">🔧 Onderhoudstaak aanmaken</button>` : ''}
           <button type="button" onclick="openTaskForEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Taak voor dit apparaat</button>
+          <button type="button" onclick="openEquipmentQr(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🏷️ QR-code voor storingsmelding</button>
           <button type="button" onclick="deleteEquipment(${jsArg(eq.id)})" class="w-full min-h-[44px] rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-bold">🗑️ Apparaat verwijderen</button>
         </div>`;
       };
@@ -6389,6 +6425,7 @@
           ${eq.status !== 'Operationeel' ? `<button type="button" onclick="openFaultForEquipment(${jsArg(eq.id)})" aria-label="Storing melden voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-rose-700 text-white text-[11px] font-bold">🛠️</button>` : ''}
           ${Array.isArray(eq.history) && eq.history.length ? `<button type="button" onclick="undoMaintenance(${jsArg(eq.id)})" aria-label="Onderhoud ongedaan voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">↩</button>` : ''}
           <button type="button" onclick="openTaskForEquipment(${jsArg(eq.id)})" aria-label="Taak voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">+ Taak</button>
+          <button type="button" onclick="openEquipmentQr(${jsArg(eq.id)})" aria-label="QR-code voor ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-slate-300 text-[11px] font-bold">🏷️</button>
           <button type="button" onclick="deleteEquipment(${jsArg(eq.id)})" aria-label="Verwijder ${esc(eq.name)}" class="min-h-[40px] px-3 rounded-lg bg-white border border-rose-200 text-rose-700 text-[11px] font-bold">🗑️</button>
         </div>`;
       };
@@ -6473,6 +6510,286 @@
 
     let pendingTaskEquipmentId = '';
     let pendingFaultEquipmentId = '';
+
+    // ==================== QR-CODES (EIGEN GENERATOR, GEEN EXTERNE DIENST) ====================
+    // Volgens de QR-norm (ISO/IEC 18004): bytemodus, foutcorrectie M (±15% herstelbaar), versie 1–10.
+    const QR_ECC_M = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];   // foutcorrectie-codewoorden per blok
+    const QR_BLOCKS_M = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];          // aantal blokken
+    function qrGfMul(x, y) {
+      let z = 0;
+      for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; }
+      return z & 0xFF;
+    }
+    function qrRsDivisor(degree) {
+      const r = new Array(degree).fill(0); r[degree - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < degree; i++) {
+        for (let j = 0; j < r.length; j++) { r[j] = qrGfMul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; }
+        root = qrGfMul(root, 0x02);
+      }
+      return r;
+    }
+    function qrRsRemainder(data, divisor) {
+      const r = divisor.map(() => 0);
+      for (const b of data) {
+        const f = b ^ r.shift(); r.push(0);
+        divisor.forEach((c, i) => { r[i] ^= qrGfMul(c, f); });
+      }
+      return r;
+    }
+    function qrRawModules(ver) {
+      let n = (16 * ver + 128) * ver + 64;
+      if (ver >= 2) { const a = Math.floor(ver / 7) + 2; n -= (25 * a - 10) * a - 55; if (ver >= 7) n -= 36; }
+      return n;
+    }
+    function qrDataCodewords(ver) { return Math.floor(qrRawModules(ver) / 8) - QR_ECC_M[ver] * QR_BLOCKS_M[ver]; }
+    function qrAlignPositions(ver, size) {
+      if (ver === 1) return [];
+      const n = Math.floor(ver / 7) + 2;
+      const step = Math.ceil((ver * 4 + 4) / (n * 2 - 2)) * 2;
+      const out = [6];
+      for (let pos = size - 7; out.length < n; pos -= step) out.splice(1, 0, pos);
+      return out;
+    }
+    // Geeft een vierkant raster terug (true = zwart), of null als de tekst te lang is
+    function qrEncode(text) {
+      const bytes = [...new TextEncoder().encode(String(text))];
+      let ver = 0;
+      for (let v = 1; v <= 10; v++) {
+        const ccBits = v <= 9 ? 8 : 16;
+        if (4 + ccBits + bytes.length * 8 <= qrDataCodewords(v) * 8) { ver = v; break; }
+      }
+      if (!ver) return null;
+      const cap = qrDataCodewords(ver) * 8;
+      const bits = [];
+      const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      put(0x4, 4); put(bytes.length, ver <= 9 ? 8 : 16); bytes.forEach(b => put(b, 8));
+      put(0, Math.min(4, cap - bits.length));
+      put(0, (8 - bits.length % 8) % 8);
+      for (let pad = 0xEC; bits.length < cap; pad ^= 0xEC ^ 0x11) put(pad, 8);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+      // Foutcorrectie per blok en verweven
+      const nb = QR_BLOCKS_M[ver], ecl = QR_ECC_M[ver];
+      const raw = Math.floor(qrRawModules(ver) / 8);
+      const shortN = nb - raw % nb, shortLen = Math.floor(raw / nb);
+      const div = qrRsDivisor(ecl);
+      const blocks = [];
+      for (let i = 0, k = 0; i < nb; i++) {
+        const dat = data.slice(k, k + shortLen - ecl + (i < shortN ? 0 : 1));
+        k += dat.length;
+        const ecc = qrRsRemainder(dat, div);
+        if (i < shortN) dat.push(0);
+        blocks.push(dat.concat(ecc));
+      }
+      const all = [];
+      for (let i = 0; i < blocks[0].length; i++) blocks.forEach((b, j) => { if (i !== shortLen - ecl || j >= shortN) all.push(b[i]); });
+      // Raster met vaste patronen
+      const size = ver * 4 + 17;
+      const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+      const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+      const setF = (x, y, dark) => { mod[y][x] = dark; fn[y][x] = true; };
+      for (let i = 0; i < size; i++) { setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+      const finder = (cx, cy) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+          if (x >= 0 && x < size && y >= 0 && y < size) setF(x, y, d !== 2 && d !== 4);
+        }
+      };
+      finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+      const al = qrAlignPositions(ver, size);
+      al.forEach((ay, i) => al.forEach((ax, j) => {
+        if ((i === 0 && j === 0) || (i === 0 && j === al.length - 1) || (i === al.length - 1 && j === 0)) return;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setF(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      }));
+      const drawFormat = (mask) => {
+        const d = (0 << 3) | mask; // foutcorrectie M = 00
+        let rem = d;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        const b = ((d << 10) | rem) ^ 0x5412;
+        const g = (i) => ((b >>> i) & 1) === 1;
+        for (let i = 0; i <= 5; i++) setF(8, i, g(i));
+        setF(8, 7, g(6)); setF(8, 8, g(7)); setF(7, 8, g(8));
+        for (let i = 9; i < 15; i++) setF(14 - i, 8, g(i));
+        for (let i = 0; i < 8; i++) setF(size - 1 - i, 8, g(i));
+        for (let i = 8; i < 15; i++) setF(8, size - 15 + i, g(i));
+        setF(8, size - 8, true);
+      };
+      drawFormat(0); // reserveert de plekken
+      if (ver >= 7) {
+        let rem = ver;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+        const b = (ver << 12) | rem;
+        for (let i = 0; i < 18; i++) { const bit = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3); setF(a, c, bit); setF(c, a, bit); }
+      }
+      // Gegevens in zigzag plaatsen
+      let bi = 0;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) {
+          const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - v : v;
+          if (!fn[y][x] && bi < all.length * 8) { mod[y][x] = ((all[bi >>> 3] >>> (7 - (bi & 7))) & 1) === 1; bi++; }
+        }
+      }
+      const maskFn = [
+        (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+        (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+        (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0
+      ];
+      const applyMask = (m) => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && maskFn[m](x, y)) mod[y][x] = !mod[y][x]; };
+      const penalty = () => {
+        let p = 0, dark = 0;
+        const line = (get) => {
+          for (let a = 0; a < size; a++) {
+            let run = 1;
+            for (let b = 1; b <= size; b++) {
+              if (b < size && get(a, b) === get(a, b - 1)) run++;
+              else { if (run >= 5) p += 3 + (run - 5); run = 1; }
+            }
+            for (let b = 0; b + 6 < size; b++) {
+              const pat = [1, 0, 1, 1, 1, 0, 1].every((v, k) => get(a, b + k) === !!v);
+              if (!pat) continue;
+              const lightBefore = [1, 2, 3, 4].every(k => b - k < 0 || !get(a, b - k));
+              const lightAfter = [1, 2, 3, 4].every(k => b + 6 + k >= size || !get(a, b + 6 + k));
+              if (lightBefore || lightAfter) p += 40;
+            }
+          }
+        };
+        line((a, b) => mod[a][b]); line((a, b) => mod[b][a]);
+        for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+          const c = mod[y][x];
+          if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) p += 3;
+        }
+        mod.forEach(r => r.forEach(c => { if (c) dark++; }));
+        p += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+        return p;
+      };
+      let best = 0, bestP = Infinity;
+      for (let m = 0; m < 8; m++) {
+        applyMask(m); drawFormat(m);
+        const p = penalty();
+        if (p < bestP) { bestP = p; best = m; }
+        applyMask(m); // terugdraaien (xor)
+      }
+      applyMask(best); drawFormat(best);
+      return mod;
+    }
+    // ---------- QR per apparaat → storingsmelding ----------
+    // De QR-code bevat een link naar deze app met ?apparaat=<id>. Elke telefooncamera kan die openen.
+    function appBaseUrl() {
+      if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname;
+      return '';
+    }
+    function equipmentScanUrl(eq) {
+      const base = appBaseUrl();
+      return base ? `${base}?apparaat=${encodeURIComponent(eq.id)}` : '';
+    }
+    function qrLabelHtml(eq, big) {
+      const url = equipmentScanUrl(eq);
+      return `<div class="qr-label${big ? ' ql-big' : ''}">${qrSvg(url, big ? 260 : 150)}<div class="ql-name">${esc(eq.name)}</div><div class="ql-dept">${esc(eq.dept || '')}</div><div class="ql-hint">📷 Storing? Scan deze code</div></div>`;
+    }
+    function openEquipmentQr(eqId) {
+      const eq = appState.equipment.find(x => x.id === eqId);
+      if (!eq) return;
+      const url = equipmentScanUrl(eq);
+      const warn = document.getElementById('qr-modal-warn');
+      document.getElementById('qr-modal-name').textContent = eq.name;
+      document.getElementById('qr-modal-dept').textContent = eq.dept || '';
+      if (!url) {
+        document.getElementById('qr-modal-code').innerHTML = '';
+        warn.textContent = 'Open de app via je online adres (bijv. github.io) om QR-codes te maken. Vanaf een bestand op je computer kan een telefoon de link niet openen.';
+        warn.classList.remove('hidden');
+      } else {
+        document.getElementById('qr-modal-code').innerHTML = qrSvg(url, 220);
+        warn.classList.add('hidden');
+      }
+      document.getElementById('qr-modal-print').disabled = !url;
+      document.getElementById('qr-modal-copy').disabled = !url;
+      document.getElementById('qr-modal-print').onclick = () => printQrLabels([eq], true);
+      document.getElementById('qr-modal-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(url); showToast('🔗 Link gekopieerd'); } catch (e) { prompt('Kopieer deze link:', url); }
+      };
+      document.getElementById('qr-modal').classList.remove('hidden');
+    }
+    function printQrLabels(list, big) {
+      if (!appBaseUrl()) { showToast('Open de app via je online adres om QR-labels te printen.'); return; }
+      if (!list.length) { showToast('Er staan geen apparaten in de lijst om te printen.'); return; }
+      const sheet = document.getElementById('print-sheet');
+      sheet.innerHTML = big
+        ? qrLabelHtml(list[0], true)
+        : `<div class="ps-brand">TREE11 Facility • QR-labels storingsmelding</div><div class="qr-labels">${list.map(eq => qrLabelHtml(eq, false)).join('')}</div>`;
+      closeModal('qr-modal');
+      document.body.classList.add('printing-project');
+      window.addEventListener('afterprint', () => document.body.classList.remove('printing-project'), { once: true });
+      setTimeout(() => window.print(), 50);
+    }
+    function printEquipmentQrLabels() {
+      const list = equipmentFiltered();
+      if (list.length > 60 && !confirm(`${list.length} labels printen? Tip: filter eerst op afdeling.`)) return;
+      printQrLabels(list, false);
+    }
+    // Scan opvangen: ?apparaat=<id> in de link
+    const SCAN_KEY = 'tree11_scan_eq';
+    function captureScanParam() {
+      let id = '';
+      try { id = new URLSearchParams(location.search).get('apparaat') || ''; } catch (e) { id = ''; }
+      if (!/^[A-Za-z0-9._-]{1,80}$/.test(id)) return;
+      try { sessionStorage.setItem(SCAN_KEY, id); } catch (e) { pendingScanId = id; }
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* niet erg */ }
+    }
+    let pendingScanId = '';
+    function takePendingScan() {
+      let id = pendingScanId;
+      try { id = sessionStorage.getItem(SCAN_KEY) || id; sessionStorage.removeItem(SCAN_KEY); } catch (e) {}
+      pendingScanId = '';
+      return id;
+    }
+    function peekPendingScan() { try { return sessionStorage.getItem(SCAN_KEY) || pendingScanId; } catch (e) { return pendingScanId; } }
+    function showScanOnLogin() {
+      const id = peekPendingScan();
+      const note = document.getElementById('login-scan-note');
+      if (!note) return;
+      if (!id) { note.classList.add('hidden'); return; }
+      const eq = appState.equipment.find(x => x.id === id);
+      note.textContent = `📷 Storing melden voor ${eq ? eq.name : 'het gescande apparaat'}: kies hieronder wie je bent, dan opent de melding meteen.`;
+      note.classList.remove('hidden');
+    }
+    async function handlePendingScan() {
+      const id = takePendingScan();
+      if (!id) return;
+      document.getElementById('login-scan-note').classList.add('hidden');
+      let eq = appState.equipment.find(x => x.id === id);
+      if (!eq && appState.cloudConfig && appState.cloudConfig.url) {
+        showToast('☁️ Apparaat zoeken in de cloud…');
+        try { await syncOnStartup(); } catch (e) { /* hieronder melden */ }
+        eq = appState.equipment.find(x => x.id === id);
+      }
+      if (!eq) { showToast('⚠️ Dit apparaat staat niet in de app (meer). Log in bij ☁️ Cloud Sync of meld de storing via 🛠️ Storing.'); return; }
+      openFaultFromScan(eq);
+    }
+    function openFaultFromScan(eq) {
+      openFaultModal();
+      pendingFaultEquipmentId = eq.id;
+      if (appState.departments.some(d => d.name === eq.dept)) document.getElementById('fault-dept').value = eq.dept;
+      document.getElementById('fault-desc').value = `${eq.name}: `;
+      const open = appState.tasks.filter(t => !t.done && t.equipmentId === eq.id);
+      const info = document.getElementById('fault-scan-info');
+      info.innerHTML = `<div class="font-extrabold text-emerald-900">📷 ${esc(eq.name)}</div>
+        <div class="text-emerald-900">${esc(eq.dept || '')} • status: <strong>${esc(eq.status || 'Operationeel')}</strong></div>
+        ${open.length ? `<div class="font-bold text-amber-800">Er ${open.length === 1 ? 'staat al 1 open taak' : `staan al ${open.length} open taken`} voor dit apparaat: ${esc(open.slice(0, 2).map(t => t.title).join(' • '))}. Is het hetzelfde probleem? Dan hoef je het niet opnieuw te melden.</div>` : ''}`;
+      info.classList.remove('hidden');
+      setTimeout(() => { const d = document.getElementById('fault-desc'); d.focus(); d.setSelectionRange(d.value.length, d.value.length); }, 60);
+    }
+
+    // SVG met 4 modules witrand; schaalt mee met de breedte
+    function qrSvg(text, px) {
+      const m = qrEncode(text);
+      if (!m) return '';
+      const n = m.length, q = 4, total = n + q * 2;
+      let d = '';
+      m.forEach((row, y) => row.forEach((c, x) => { if (c) d += `M${x + q} ${y + q}h1v1h-1z`; }));
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${px || 160}" height="${px || 160}" shape-rendering="crispEdges" role="img" aria-label="QR-code"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+    }
     // Direct een storing melden vanaf een apparaat met 'Aandacht nodig' of 'Buiten gebruik'
     function openFaultForEquipment(eqId) {
       const eq = appState.equipment.find(x => x.id === eqId);
@@ -7104,6 +7421,7 @@
       const onDeptPage = !document.getElementById('view-tasks').classList.contains('hidden');
       sel.value = (onDeptPage && selectedDeptFilter !== 'ALL') ? selectedDeptFilter : '';
       document.getElementById('fault-desc').value = '';
+      document.getElementById('fault-scan-info').classList.add('hidden');
       clearFaultError();
       document.getElementById('fault-step-input').classList.remove('hidden');
       document.getElementById('fault-step-review').classList.add('hidden');
@@ -8167,9 +8485,13 @@
     };
 
     // INIT
+    captureScanParam();
     loadAppState();
     renderLoginScreen();
+    showScanOnLogin();
     syncOnStartup();
+    // Gescand en ingelogd bij de cloud? Dan meteen door naar de storingsmelding
+    if (peekPendingScan() && cloudIdentity()) quickLoginGeert();
     labelFormFields();
     (function () {
       // Alleen nieuw toegevoegde knooppunten nalopen (geen volledige scan bij elke wijziging)
