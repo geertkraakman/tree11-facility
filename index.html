@@ -1446,7 +1446,7 @@
   <div id="cam-modal" class="hidden fixed inset-0 bg-black z-[65] flex flex-col">
     <div class="flex items-center justify-between px-4 pt-4 pb-2 text-white">
       <div class="font-extrabold text-base">📸 Foto's maken</div>
-      <button type="button" onclick="closeInAppCamera(false)" aria-label="Camera sluiten zonder foto's" class="min-w-[44px] min-h-[44px] text-white/80 hover:text-white font-bold text-xl">✕</button>
+      <button type="button" onclick="closeInAppCamera(false)" aria-label="Camera sluiten zonder foto's" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white font-bold text-xl">✕</button>
     </div>
     <div class="relative flex-1 flex items-center justify-center overflow-hidden">
       <video id="cam-video" playsinline muted autoplay class="max-w-full max-h-full"></video>
@@ -6918,10 +6918,12 @@
 
     // ---------- Foto's maken met de camera in de app ----------
     // Live camerabeeld met ontspanknop; meerdere foto's achter elkaar. Terugval: de gewone camera van de telefoon.
-    let camStream = null, camSession = 0, camFacing = 'environment', camShots = [], camOpts = null;
+    let camStream = null, camSession = 0, camFacing = 'environment', camShots = [], camOpts = null, camClosing = false;
     async function openInAppCamera(opts) {
-      camOpts = { max: Math.max(0, Number(opts && opts.max) || 0) || 1, onDone: (opts && opts.onDone) || (() => {}) };
-      if (camOpts.max <= 0 || (opts && Number(opts.max) <= 0)) { showToast('Het maximale aantal foto\'s is al bereikt.'); return; }
+      const max = Math.floor(Number(opts && opts.max) || 0);
+      if (max <= 0) { showToast('Het maximale aantal foto\'s is al bereikt.'); return; }
+      camOpts = { max, onDone: (opts && opts.onDone) || (() => {}) };
+      camClosing = false;
       camShots = [];
       renderCamShots();
       document.getElementById('cam-modal').classList.remove('hidden');
@@ -6950,22 +6952,27 @@
     }
     // Camera in de app werkt niet: gebruik de gewone camera van de telefoon
     function useNativeCamera(reason) {
-      document.getElementById('cam-status').textContent = `${reason} De gewone camera van je telefoon wordt geopend…`;
+      const input = document.getElementById('cam-native-input');
+      input.setAttribute('capture', camFacing === 'user' ? 'user' : 'environment');
       document.getElementById('cam-shutter').disabled = true;
-      setTimeout(() => document.getElementById('cam-native-input').click(), 300);
+      // Een telefoon opent de camera soms alleen na een directe tik; daarom altijd ook een knop
+      document.getElementById('cam-status').innerHTML = `${esc(reason)}<br><button type="button" onclick="document.getElementById('cam-native-input').click()" class="mt-2 min-h-[48px] px-5 rounded-2xl bg-white text-slate-900 text-sm font-extrabold">📷 Open camera van telefoon</button>`;
+      try { input.click(); } catch (e) {}
     }
     function nativeCameraFallback(files) {
-      const list = [...(files || [])].slice(0, camOpts ? camOpts.max - camShots.length : 1);
+      if (!camOpts || camClosing) return;
+      const list = [...(files || [])].slice(0, camOpts.max - camShots.length);
       list.forEach(f => camShots.push({ file: f, url: URL.createObjectURL(f) }));
       closeInAppCamera(true);
     }
     function flipInAppCamera() {
+      if (!camOpts || camClosing) return;
       camFacing = camFacing === 'environment' ? 'user' : 'environment';
       startInAppCamera();
     }
     function takeInAppPhoto() {
       const v = document.getElementById('cam-video');
-      if (!camStream || !v.videoWidth) return;
+      if (!camStream || !v.videoWidth || !camOpts || camClosing) return;
       if (camShots.length >= camOpts.max) { showToast('Maximaal aantal foto\'s bereikt. Tik op Klaar.'); return; }
       const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
       const c = document.createElement('canvas');
@@ -6976,8 +6983,11 @@
       const fl = document.getElementById('cam-flash');
       fl.style.opacity = '0.8'; setTimeout(() => { fl.style.opacity = '0'; }, 120);
       if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+      const shotSession = camSession;
       c.toBlob(blob => {
-        if (!blob) return;
+        // Venster intussen gesloten of maximum al bereikt: foto niet meer toevoegen
+        if (!blob || shotSession !== camSession || camClosing || !camOpts || camShots.length >= camOpts.max
+          || document.getElementById('cam-modal').classList.contains('hidden')) return;
         const file = new File([blob], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
         camShots.push({ file, url: URL.createObjectURL(blob) });
         renderCamShots();
@@ -6991,7 +7001,7 @@
       if (s) URL.revokeObjectURL(s.url);
       camShots.splice(i, 1);
       renderCamShots();
-      if (camStream) document.getElementById('cam-shutter').disabled = false;
+      if (camStream && camOpts) document.getElementById('cam-shutter').disabled = false;
     }
     function renderCamShots() {
       const box = document.getElementById('cam-shots');
@@ -6999,14 +7009,22 @@
       document.getElementById('cam-done').textContent = camShots.length ? `Klaar (${camShots.length})` : 'Klaar';
     }
     function closeInAppCamera(keep) {
+      if (camClosing) return; // dubbel tikken op Klaar
+      camClosing = true;
       camSession++;
-      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
-      const v = document.getElementById('cam-video'); if (v) v.srcObject = null;
-      document.getElementById('cam-modal').classList.add('hidden');
       const files = keep ? camShots.map(s => s.file) : [];
-      camShots.forEach(s => URL.revokeObjectURL(s.url));
-      camShots = [];
-      if (files.length && camOpts) camOpts.onDone(files);
+      const onDone = camOpts ? camOpts.onDone : null;
+      try {
+        if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+        const v = document.getElementById('cam-video'); if (v) v.srcObject = null;
+        document.getElementById('cam-modal').classList.add('hidden');
+        camShots.forEach(s => URL.revokeObjectURL(s.url));
+      } finally {
+        camShots = [];
+        camOpts = null;
+        renderCamShots();
+      }
+      if (files.length && onDone) onDone(files);
     }
 
     // ---------- QR scannen in de app ----------
