@@ -829,7 +829,8 @@
       </div>
 
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">1. Selecteer één of meerdere foto's tegelijk</label>
+        <label class="block text-xs font-bold text-slate-700 mb-1">1. Maak foto's of kies ze uit je galerij</label>
+        <button type="button" onclick="openInAppCamera({ max: 20, onDone: (files) => addProjectPhotoFiles(files, false) })" class="mb-2 w-full min-h-[48px] rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-sm font-bold">📸 Foto's maken met de camera</button>
         <input id="proj-photo-files" type="file" accept="image/*" multiple onchange="previewMultipleProjectPhotos(event)" class="w-full text-xs border border-slate-300 rounded-xl p-2 bg-slate-50" />
       </div>
 
@@ -900,7 +901,8 @@
         </div>
         <div class="space-y-2">
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="document.getElementById('fault-photo-input').click()" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">📷 Foto toevoegen</button>
+            <button type="button" onclick="openInAppCamera({ max: FAULT_MAX_PHOTOS - pendingFaultPhotos.length, onDone: addFaultPhotos })" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">📸 Foto maken</button>
+            <button type="button" onclick="document.getElementById('fault-photo-input').click()" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🖼️ Uit galerij</button>
             <span id="fault-photo-hint" class="text-[11px] text-slate-500">Maximaal 3 foto's</span>
             <input id="fault-photo-input" type="file" accept="image/*" multiple onchange="addFaultPhotos(this.files); this.value=''" class="hidden" aria-hidden="true" tabindex="-1" />
           </div>
@@ -1031,6 +1033,15 @@
             <option value="monthly">Maandelijks</option>
           </select>
           <p class="text-[11px] text-slate-500 mt-1">Na het afronden wordt automatisch de volgende taak ingepland.</p>
+        </div>
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="openInAppCamera({ max: TASK_MAX_PHOTOS - pendingTaskPhotos.length, onDone: addTaskPhotos })" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">📸 Foto maken</button>
+            <button type="button" onclick="document.getElementById('nt-photo-input').click()" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold">🖼️ Uit galerij</button>
+            <span id="nt-photo-hint" class="text-[11px] text-slate-500">Maximaal 3 foto's</span>
+            <input id="nt-photo-input" type="file" accept="image/*" multiple onchange="addTaskPhotos(this.files); this.value=''" class="hidden" aria-hidden="true" tabindex="-1" />
+          </div>
+          <div id="nt-photos" class="flex flex-wrap gap-2"></div>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -1429,6 +1440,28 @@
         <button type="button" onclick="saveEditedStep()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Opslaan</button>
       </div>
     </div>
+  </div>
+
+  <!-- MODAL: FOTO'S MAKEN MET DE CAMERA IN DE APP -->
+  <div id="cam-modal" class="hidden fixed inset-0 bg-black z-[65] flex flex-col">
+    <div class="flex items-center justify-between px-4 pt-4 pb-2 text-white">
+      <div class="font-extrabold text-base">📸 Foto's maken</div>
+      <button type="button" onclick="closeInAppCamera(false)" aria-label="Camera sluiten zonder foto's" class="min-w-[44px] min-h-[44px] text-white/80 hover:text-white font-bold text-xl">✕</button>
+    </div>
+    <div class="relative flex-1 flex items-center justify-center overflow-hidden">
+      <video id="cam-video" playsinline muted autoplay class="max-w-full max-h-full"></video>
+      <div id="cam-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
+    </div>
+    <div id="cam-shots" class="flex gap-2 overflow-x-auto px-4 pt-2 min-h-[4.5rem]"></div>
+    <div class="px-4 pb-6 pt-2 space-y-2 text-center">
+      <div id="cam-status" class="text-xs font-semibold text-white/90" role="status"></div>
+      <div class="flex items-center justify-between gap-3">
+        <button type="button" id="cam-flip" onclick="flipInAppCamera()" aria-label="Wissel tussen voor- en achtercamera" class="min-w-[52px] min-h-[52px] rounded-full bg-white/15 hover:bg-white/25 text-white text-xl">🔄</button>
+        <button type="button" id="cam-shutter" onclick="takeInAppPhoto()" aria-label="Foto maken" class="w-[76px] h-[76px] rounded-full border-[5px] border-white bg-white/30 active:bg-white/70"></button>
+        <button type="button" id="cam-done" onclick="closeInAppCamera(true)" class="min-w-[64px] min-h-[52px] px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-extrabold">Klaar</button>
+      </div>
+    </div>
+    <input id="cam-native-input" type="file" accept="image/*" capture="environment" onchange="nativeCameraFallback(this.files); this.value=''" class="hidden" aria-hidden="true" tabindex="-1" />
   </div>
 
   <!-- MODAL: QR-CODE SCANNEN MET DE CAMERA -->
@@ -3609,6 +3642,8 @@
       document.getElementById('nt-date').value = getLocalTodayIso();
       fillTaskSeriesSelect('');
       document.getElementById('nt-repeat').value = '';
+      pendingTaskPhotos = [];
+      renderTaskPhotos();
       document.getElementById('new-task-modal').classList.remove('hidden');
     }
 
@@ -3622,8 +3657,10 @@
         if (r.error) { showToast(r.error); return; }
         series = { key: serKey, title, from: r.from, to: r.to };
       }
+      const taskPhotos = pendingTaskPhotos.map(p => ({ id: p.id, dataUrl: p.dataUrl, date: getLocalTodayIso(), by: currentUser.name }));
       appState.tasks.unshift({
         id: 't-' + Date.now(),
+        ...(taskPhotos.length ? { photos: taskPhotos } : {}),
         title: series ? seriesLabel(title, series.from, series.to) : title,
         ...(series ? { series } : {}),
         dept: document.getElementById('nt-dept').value,
@@ -3637,6 +3674,7 @@
         ...(pendingTaskEquipmentId ? { equipmentId: pendingTaskEquipmentId } : {})
       });
       pendingTaskEquipmentId = '';
+      pendingTaskPhotos = [];
       document.getElementById('nt-title').value = '';
       document.getElementById('nt-notes').value = '';
       closeModal('new-task-modal');
@@ -3646,6 +3684,7 @@
       renderHome8Tiles();
       renderEquipment();
       renderRoster();
+      if (taskPhotos.length) uploadPendingPhotos(true);
     }
 
     function openBulkTaskModal() {
@@ -4759,17 +4798,22 @@
 
     let photoPreviewToken = 0;
     async function previewMultipleProjectPhotos(event) {
-      const files = Array.from(event.target.files || []);
-      const token = ++photoPreviewToken;
-      pendingPhotoItems = [];
+      await addProjectPhotoFiles(Array.from(event.target.files || []), true);
+    }
+    // Voegt foto's toe aan het projectfotovenster; replace = eerst de huidige selectie leegmaken
+    async function addProjectPhotoFiles(files, replace) {
+      files = Array.from(files || []);
+      const token = replace ? ++photoPreviewToken : photoPreviewToken;
       const container = document.getElementById('proj-photo-previews');
-      container.innerHTML = '';
-      for (let idx = 0; idx < files.length; idx++) {
+      if (replace) { pendingPhotoItems = []; container.innerHTML = ''; }
+      const offset = pendingPhotoItems.length;
+      for (let i = 0; i < files.length; i++) {
+        const idx = offset + i;
         let compressed;
-        try { compressed = await compressImageFile(files[idx]); }
+        try { compressed = await compressImageFile(files[i]); }
         catch (err) { showToast('Foto overgeslagen: ' + err.message); continue; }
         if (token !== photoPreviewToken) return; // nieuwe selectie gestart
-        const item = { id: 'pp-' + token + '-' + idx, dataUrl: compressed, note: '' };
+        const item = { id: 'pp-' + token + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6), dataUrl: compressed, note: '' };
         pendingPhotoItems.push(item);
         const card = document.createElement('div');
         card.className = 'border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-1.5';
@@ -6847,21 +6891,122 @@
     let pendingFaultPhotos = [];
     const FAULT_MAX_PHOTOS = 3;
     async function addFaultPhotos(files) {
-      const list = [...(files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name || ''));
-      for (const f of list) {
-        if (pendingFaultPhotos.length >= FAULT_MAX_PHOTOS) { showToast(`Maximaal ${FAULT_MAX_PHOTOS} foto's per melding.`); break; }
-        try {
-          const dataUrl = await compressImageFile(f);
-          pendingFaultPhotos.push({ id: 'fp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), dataUrl });
-        } catch (e) { showToast('⚠️ ' + (e && e.message || 'Foto kon niet worden gelezen')); }
-      }
+      await compressPhotoFilesInto(pendingFaultPhotos, files, FAULT_MAX_PHOTOS);
       renderFaultPhotos();
     }
     function removeFaultPhoto(id) { pendingFaultPhotos = pendingFaultPhotos.filter(p => p.id !== id); renderFaultPhotos(); }
-    function renderFaultPhotos() {
-      const box = document.getElementById('fault-photos');
-      box.innerHTML = pendingFaultPhotos.map(p => `<div class="relative"><img src="${esc(safeImgSrc(p.dataUrl))}" alt="Foto bij de melding" class="w-20 h-20 object-cover rounded-xl border border-slate-200" /><button type="button" onclick="removeFaultPhoto(${jsArg(p.id)})" aria-label="Foto verwijderen" class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold">✕</button></div>`).join('');
-      document.getElementById('fault-photo-hint').textContent = pendingFaultPhotos.length ? `${pendingFaultPhotos.length} van ${FAULT_MAX_PHOTOS} foto's` : `Maximaal ${FAULT_MAX_PHOTOS} foto's`;
+    function renderFaultPhotos() { renderPhotoPicker(pendingFaultPhotos, 'fault-photos', 'fault-photo-hint', 'removeFaultPhoto', FAULT_MAX_PHOTOS); }
+    // Gedeelde weergave van gekozen foto's (storing en nieuwe taak)
+    function renderPhotoPicker(list, boxId, hintId, removeFn, max) {
+      document.getElementById(boxId).innerHTML = list.map(p => `<div class="relative"><img src="${esc(safeImgSrc(p.dataUrl))}" alt="Gekozen foto" class="w-20 h-20 object-cover rounded-xl border border-slate-200" /><button type="button" onclick="${removeFn}(${jsArg(p.id)})" aria-label="Foto verwijderen" class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold">✕</button></div>`).join('');
+      document.getElementById(hintId).textContent = list.length ? `${list.length} van ${max} foto's` : `Maximaal ${max} foto's`;
+    }
+    async function compressPhotoFilesInto(list, files, max) {
+      const ok = [...(files || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name || ''));
+      for (const f of ok) {
+        if (list.length >= max) { showToast(`Maximaal ${max} foto's.`); break; }
+        try { list.push({ id: 'fp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), dataUrl: await compressImageFile(f) }); }
+        catch (e) { showToast('⚠️ ' + (e && e.message || 'Foto kon niet worden gelezen')); }
+      }
+    }
+    // ---------- Foto's bij een nieuwe taak ----------
+    let pendingTaskPhotos = [];
+    const TASK_MAX_PHOTOS = 3;
+    async function addTaskPhotos(files) { await compressPhotoFilesInto(pendingTaskPhotos, files, TASK_MAX_PHOTOS); renderTaskPhotos(); }
+    function removeTaskPhoto(id) { pendingTaskPhotos = pendingTaskPhotos.filter(p => p.id !== id); renderTaskPhotos(); }
+    function renderTaskPhotos() { renderPhotoPicker(pendingTaskPhotos, 'nt-photos', 'nt-photo-hint', 'removeTaskPhoto', TASK_MAX_PHOTOS); }
+
+    // ---------- Foto's maken met de camera in de app ----------
+    // Live camerabeeld met ontspanknop; meerdere foto's achter elkaar. Terugval: de gewone camera van de telefoon.
+    let camStream = null, camSession = 0, camFacing = 'environment', camShots = [], camOpts = null;
+    async function openInAppCamera(opts) {
+      camOpts = { max: Math.max(0, Number(opts && opts.max) || 0) || 1, onDone: (opts && opts.onDone) || (() => {}) };
+      if (camOpts.max <= 0 || (opts && Number(opts.max) <= 0)) { showToast('Het maximale aantal foto\'s is al bereikt.'); return; }
+      camShots = [];
+      renderCamShots();
+      document.getElementById('cam-modal').classList.remove('hidden');
+      await startInAppCamera();
+    }
+    async function startInAppCamera() {
+      const session = ++camSession;
+      const status = document.getElementById('cam-status');
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      status.textContent = 'Camera starten…';
+      document.getElementById('cam-shutter').disabled = true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return useNativeCamera('Deze browser geeft de app geen toegang tot de camera.');
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+        if (session !== camSession || document.getElementById('cam-modal').classList.contains('hidden')) { stream.getTracks().forEach(t => t.stop()); return; }
+        camStream = stream;
+        const v = document.getElementById('cam-video');
+        v.srcObject = stream;
+        v.style.transform = camFacing === 'user' ? 'scaleX(-1)' : '';
+        await v.play().catch(() => {});
+        document.getElementById('cam-shutter').disabled = false;
+        status.textContent = `Tik op de witte knop. Nog ${camOpts.max - camShots.length} ${camOpts.max - camShots.length === 1 ? 'foto' : "foto's"} mogelijk.`;
+      } catch (e) {
+        useNativeCamera(e && e.name === 'NotAllowedError' ? 'Geen toegang tot de camera in de app.' : 'De camera kon niet starten in de app.');
+      }
+    }
+    // Camera in de app werkt niet: gebruik de gewone camera van de telefoon
+    function useNativeCamera(reason) {
+      document.getElementById('cam-status').textContent = `${reason} De gewone camera van je telefoon wordt geopend…`;
+      document.getElementById('cam-shutter').disabled = true;
+      setTimeout(() => document.getElementById('cam-native-input').click(), 300);
+    }
+    function nativeCameraFallback(files) {
+      const list = [...(files || [])].slice(0, camOpts ? camOpts.max - camShots.length : 1);
+      list.forEach(f => camShots.push({ file: f, url: URL.createObjectURL(f) }));
+      closeInAppCamera(true);
+    }
+    function flipInAppCamera() {
+      camFacing = camFacing === 'environment' ? 'user' : 'environment';
+      startInAppCamera();
+    }
+    function takeInAppPhoto() {
+      const v = document.getElementById('cam-video');
+      if (!camStream || !v.videoWidth) return;
+      if (camShots.length >= camOpts.max) { showToast('Maximaal aantal foto\'s bereikt. Tik op Klaar.'); return; }
+      const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+      const g = c.getContext('2d');
+      if (camFacing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); }
+      g.drawImage(v, 0, 0, c.width, c.height);
+      const fl = document.getElementById('cam-flash');
+      fl.style.opacity = '0.8'; setTimeout(() => { fl.style.opacity = '0'; }, 120);
+      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+      c.toBlob(blob => {
+        if (!blob) return;
+        const file = new File([blob], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        camShots.push({ file, url: URL.createObjectURL(blob) });
+        renderCamShots();
+        const left = camOpts.max - camShots.length;
+        document.getElementById('cam-status').textContent = left > 0 ? `${camShots.length} ${camShots.length === 1 ? 'foto' : "foto's"} gemaakt. Nog ${left} mogelijk, of tik op Klaar.` : 'Maximaal aantal bereikt. Tik op Klaar.';
+        if (left <= 0) document.getElementById('cam-shutter').disabled = true;
+      }, 'image/jpeg', 0.9);
+    }
+    function removeCamShot(i) {
+      const s = camShots[i];
+      if (s) URL.revokeObjectURL(s.url);
+      camShots.splice(i, 1);
+      renderCamShots();
+      if (camStream) document.getElementById('cam-shutter').disabled = false;
+    }
+    function renderCamShots() {
+      const box = document.getElementById('cam-shots');
+      box.innerHTML = camShots.map((s, i) => `<div class="relative shrink-0"><img src="${esc(s.url)}" alt="Gemaakte foto ${i + 1}" class="w-16 h-16 object-cover rounded-xl border-2 border-white" /><button type="button" onclick="removeCamShot(${i})" aria-label="Foto ${i + 1} weggooien" class="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-rose-600 text-white text-xs font-bold">✕</button></div>`).join('');
+      document.getElementById('cam-done').textContent = camShots.length ? `Klaar (${camShots.length})` : 'Klaar';
+    }
+    function closeInAppCamera(keep) {
+      camSession++;
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      const v = document.getElementById('cam-video'); if (v) v.srcObject = null;
+      document.getElementById('cam-modal').classList.add('hidden');
+      const files = keep ? camShots.map(s => s.file) : [];
+      camShots.forEach(s => URL.revokeObjectURL(s.url));
+      camShots = [];
+      if (files.length && camOpts) camOpts.onDone(files);
     }
 
     // ---------- QR scannen in de app ----------
