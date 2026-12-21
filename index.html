@@ -2465,6 +2465,17 @@
       { id: 'tm-3', name: 'Vaste Aannemer / Installateur', role: 'Constructie, Staal & Elektra', shift: 'Op afroep / Projectbasis' }
     ];
 
+    // Vaste koppeling met de TREE11-cloud, zodat collega's alleen hun e-mail en wachtwoord hoeven in te vullen.
+    // Dit is de PUBLIEKE anon key (bedoeld voor in de app): zonder inlog geeft hij geen toegang, want RLS staat aan
+    // en alleen leden met een rol in tree11_members mogen lezen of schrijven. Zet hier NOOIT de service_role key.
+    const TREE11_CLOUD = Object.freeze({
+      url: 'https://hnatqmrpxzptldbodnlf.supabase.co',
+      key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhuYXRxbXJweHpwdGxkYm9kbmxmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTMwNzksImV4cCI6MjExMTE4OTA3OX0.rGsYqa_CDCOnqXXjLPcwYDip8lB-NCjbvPS7wRQvLu4'
+    });
+    function defaultCloudConfig(cfg) {
+      return (cfg && String(cfg.url || '').trim() && String(cfg.key || '').trim()) ? cfg : { url: TREE11_CLOUD.url, key: TREE11_CLOUD.key };
+    }
+
     let appState = {
       departments: [],
       tasks: [],
@@ -2476,7 +2487,7 @@
       usageHistory: [],
       suppliers: [],
       roster: { shifts: {} },
-      cloudConfig: { url: '', key: '' }
+      cloudConfig: defaultCloudConfig(null)
     };
 
     const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -2497,7 +2508,7 @@
         usageHistory: list('usageHistory', DEFAULT_USAGE_HISTORY),
         suppliers: list('suppliers', DEFAULT_SUPPLIERS),
         roster: normalizeRoster(saved && saved.roster),
-        cloudConfig: (saved && saved.cloudConfig) ? saved.cloudConfig : { url: '', key: '' },
+        cloudConfig: defaultCloudConfig(saved && saved.cloudConfig),
         updatedAt: (saved && saved.updatedAt) ? saved.updatedAt : '',
         lessonSeed: (saved && saved.lessonSeed) ? saved.lessonSeed : '',
         // Verwijderde voorbeeldprojecten onthouden, zodat ze na herladen niet terugkomen
