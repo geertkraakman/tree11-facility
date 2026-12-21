@@ -9635,6 +9635,44 @@
     })();
   </script>
   <script>
+    // ==================== SPELLINGSHULP BIJ TYPEN ====================
+    // Gebruikt de Nederlandse spellingscontrole en autocorrectie van de browser/het toetsenbord zelf (geen AI, er wordt niets verstuurd).
+    // Tekstvelden: rode kronkel + autocorrectie. Namen, codes, JSON, wachtwoorden: geen autocorrectie, zodat "Klaver" of "M8x40" blijft staan.
+    (function () {
+      const OFF_IDS = new Set(['ip-json', 'ip-prompt-out', 'mb-email', 'mb-password', 'sb-url', 'sup-customerno', 'ct-new-mat-unit', 'inv-add-unit', 'nd-icon', 'ep-budget']);
+      const NAME_IDS = new Set(['sup-company', 'sup-contact', 'eq-dept', 'es-plandept', 'fault-dept-label', 'ct-new-mat-name', 'inv-add-name']);
+      const NAME_LABELS = /^(uitvoerende|verantwoordelijke|naam|monteur)/i;
+      function spellModeFor(el) {
+        if (!el || el.readOnly || el.disabled) return '';
+        if (el.dataset.spell) return el.dataset.spell; // handmatig: data-spell="off|name|prose"
+        const id = el.id || '';
+        if (el.tagName === 'TEXTAREA') return (OFF_IDS.has(id) || el.classList.contains('font-mono')) ? 'off' : 'prose';
+        if (el.tagName !== 'INPUT') return '';
+        const type = (el.getAttribute('type') || 'text').toLowerCase();
+        if (type === 'search') return 'search';
+        if (type !== 'text') return '';
+        if (OFF_IDS.has(id) || el.classList.contains('font-mono')) return 'off';
+        if (id === 'task-search') return 'search';
+        if (NAME_IDS.has(id) || /(^|-)(name|assignee)$/.test(id) || NAME_LABELS.test(el.getAttribute('aria-label') || '')) return 'name';
+        return 'prose';
+      }
+      function applySpellAssist(el) {
+        const mode = spellModeFor(el);
+        if (!mode || el.dataset.spellApplied === mode) return;
+        el.dataset.spellApplied = mode;
+        const on = mode === 'prose';
+        el.setAttribute('spellcheck', (on || mode === 'search') ? 'true' : 'false');
+        el.setAttribute('autocorrect', on ? 'on' : 'off');
+        el.setAttribute('autocapitalize', on ? 'sentences' : (mode === 'name' ? 'words' : 'off'));
+        if (on || mode === 'search') el.setAttribute('lang', 'nl');
+      }
+      // Bij focus instellen: werkt ook voor velden die later in modals en lijsten worden opgebouwd
+      document.addEventListener('focusin', e => applySpellAssist(e.target), true);
+      const initial = () => document.querySelectorAll('textarea, input').forEach(applySpellAssist);
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initial); else initial();
+    })();
+  </script>
+  <script>
     // Installeerbare app: service worker alleen op https (GitHub Pages) of localhost
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', () => {
