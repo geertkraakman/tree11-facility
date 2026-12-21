@@ -2473,6 +2473,7 @@
       key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhuYXRxbXJweHpwdGxkYm9kbmxmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MTMwNzksImV4cCI6MjExMTE4OTA3OX0.rGsYqa_CDCOnqXXjLPcwYDip8lB-NCjbvPS7wRQvLu4'
     });
     function defaultCloudConfig(cfg) {
+      if (cfg && cfg.disabled === true) return { url: '', key: '', disabled: true }; // bewust losgekoppeld op dit toestel
       return (cfg && String(cfg.url || '').trim() && String(cfg.key || '').trim()) ? cfg : { url: TREE11_CLOUD.url, key: TREE11_CLOUD.key };
     }
 
@@ -8980,8 +8981,10 @@
     }
     function openCloudSyncModal() {
       renderCloudStatusBox();
-      document.getElementById('sb-url').value = appState.cloudConfig.url || '';
-      document.getElementById('sb-key').value = appState.cloudConfig.key || '';
+      // Losgekoppeld? Dan staan de vaste TREE11-gegevens klaar: één keer "Opslaan" koppelt weer
+      const cfgShown = appState.cloudConfig.disabled ? TREE11_CLOUD : appState.cloudConfig;
+      document.getElementById('sb-url').value = cfgShown.url || '';
+      document.getElementById('sb-key').value = cfgShown.key || '';
       document.getElementById('sb-password').value = '';
       const s = readCloudSession();
       if (s && s.email) document.getElementById('sb-email').value = s.email;
@@ -9322,11 +9325,12 @@
     }
 
     async function saveCloudConfigAndPush() {
-      appState.cloudConfig = {
-        url: document.getElementById('sb-url').value.trim().replace(/\/+$/, ''),
-        key: document.getElementById('sb-key').value.trim()
-      };
+      const url = document.getElementById('sb-url').value.trim().replace(/\/+$/, '');
+      const key = document.getElementById('sb-key').value.trim();
+      // Beide velden leeg = bewust loskoppelen; anders zou de vaste koppeling na herladen terugkomen
+      appState.cloudConfig = (!url && !key) ? { url: '', key: '', disabled: true } : { url, key };
       saveAppState(false);
+      if (appState.cloudConfig.disabled) { updateCloudBadge(); closeModal('cloud-sync-modal'); showToast('Cloud losgekoppeld op dit toestel. Je gegevens blijven hier staan.'); return; }
       await pushToCloudSilent(true);
       closeModal('cloud-sync-modal');
     }
