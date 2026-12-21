@@ -9196,7 +9196,7 @@
       m.className = 'text-xs font-bold ' + (ok ? 'text-emerald-700' : 'text-rose-700');
       m.textContent = t || '';
       // Melding staat bovenaan het venster: in beeld brengen, anders lijkt een knop onderaan niets te doen
-      if (t) { try { m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { m.scrollIntoView(); } }
+      if (t && m.scrollIntoView) { try { m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { try { m.scrollIntoView(); } catch (e2) {} } }
     }
     async function openMembersModal() {
       document.getElementById('members-modal').classList.remove('hidden');
@@ -9231,6 +9231,12 @@
               ${m.role ? '' : '<div class="text-[11px] font-bold text-amber-800">Geen rol: dit account ziet niets. Kies een rol.</div>'}
             </div>
           </div>
+          ${membersEditing === m.user_id ? `<div class="flex flex-wrap items-center gap-1.5">
+            <label for="mb-rename-input" class="sr-only">Nieuwe naam</label>
+            <input id="mb-rename-input" type="text" maxlength="60" value="${esc(m.name || '')}" onkeydown="if(event.key==='Enter'){event.preventDefault();saveMemberName(${jsArg(m.user_id)});}else if(event.key==='Escape'){cancelMemberName();}" class="flex-1 min-w-[140px] min-h-[40px] px-3 rounded-xl border border-slate-300 text-sm" />
+            <button type="button" id="mb-rename-save" onclick="saveMemberName(${jsArg(m.user_id)})" class="min-h-[40px] px-3 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Opslaan</button>
+            <button type="button" onclick="cancelMemberName()" class="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">Annuleren</button>
+          </div>` : ''}
           <div class="flex flex-wrap gap-1.5">
             <select aria-label="${esc('Rol van ' + (m.name || m.email))}" onchange="updateMemberRole(${jsArg(m.user_id)}, this.value)" ${me ? 'disabled title="Je eigen rol kun je niet wijzigen"' : ''} class="min-h-[40px] px-2.5 rounded-xl border border-slate-300 text-xs bg-white">${m.role ? '' : '<option value="" selected>— kies rol —</option>'}${roleOpts(m.role)}</select>
             <button type="button" onclick="renameMember(${jsArg(m.user_id)})" class="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">✏️ Naam</button>
@@ -9267,14 +9273,32 @@
       try { await adminCall({ action: 'update', user_id: id, role }); m.role = role; renderMembers(); membersSay(`✓ Rol van ${m.name || m.email} is nu ${CLOUD_ROLE_LABEL[role]}.`, true); }
       catch (e) { membersSay(e.message); renderMembers(); }
     }
-    async function renameMember(id) {
+    // Naam wijzigen in het ledenscherm zelf (geen prompt(): die werkt niet betrouwbaar in een geïnstalleerde app op iPhone)
+    let membersEditing = '';
+    function renameMember(id) {
       const m = memberById(id);
       if (!m) return;
-      const name = (prompt('Naam (zoals die in de app bij "afgerond door" komt):', m.name || '') || '').trim().slice(0, 60);
-      if (!name || name === m.name) return;
       if (!m.role) { membersSay('Kies eerst een rol voor dit account.'); return; }
-      try { await adminCall({ action: 'update', user_id: id, name }); m.name = name; renderMembers(); membersSay('✓ Naam opgeslagen.', true); if (id === membersMe) syncOnStartup(); }
-      catch (e) { membersSay(e.message); }
+      membersEditing = id;
+      renderMembers();
+      const inp = document.getElementById('mb-rename-input');
+      if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
+    }
+    function cancelMemberName() { membersEditing = ''; renderMembers(); }
+    async function saveMemberName(id) {
+      const m = memberById(id);
+      const inp = document.getElementById('mb-rename-input');
+      if (!m || !inp) return;
+      const name = inp.value.trim().slice(0, 60);
+      if (!name) { membersSay('Een naam mag niet leeg zijn.'); return inp.focus(); }
+      if (name === m.name) { cancelMemberName(); return; }
+      const btn = document.getElementById('mb-rename-save'); if (btn) btn.disabled = true;
+      try {
+        await adminCall({ action: 'update', user_id: id, name });
+        m.name = name; membersEditing = '';
+        renderMembers(); membersSay('✓ Naam opgeslagen.', true);
+        if (id === membersMe) syncOnStartup();
+      } catch (e) { membersSay(e.message); if (btn) btn.disabled = false; }
     }
     async function resetMemberPassword(id) {
       const m = memberById(id);
@@ -9657,7 +9681,7 @@
     // Tekstvelden: rode kronkel + autocorrectie. Namen, codes, JSON, wachtwoorden: geen autocorrectie, zodat "Klaver" of "M8x40" blijft staan.
     (function () {
       const OFF_IDS = new Set(['ip-json', 'ip-prompt-out', 'mb-email', 'mb-password', 'sb-url', 'sup-customerno', 'ct-new-mat-unit', 'inv-add-unit', 'nd-icon', 'ep-budget']);
-      const NAME_IDS = new Set(['sup-company', 'sup-contact', 'eq-dept', 'es-plandept', 'fault-dept-label', 'ct-new-mat-name', 'inv-add-name']);
+      const NAME_IDS = new Set(['mb-rename-input', 'sup-company', 'sup-contact', 'eq-dept', 'es-plandept', 'fault-dept-label', 'ct-new-mat-name', 'inv-add-name']);
       const NAME_LABELS = /^(uitvoerende|verantwoordelijke|monteur)(\b|$)/i;
       function spellModeFor(el) {
         if (!el || el.readOnly || el.disabled) return '';
