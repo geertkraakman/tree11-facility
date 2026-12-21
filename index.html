@@ -1570,7 +1570,7 @@
   </div>
 
   <!-- MODAL: LEDEN BEHEREN (ALLEEN BEHEERDER, VIA EDGE FUNCTION tree11-admin) -->
-  <div id="members-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div id="members-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[94vh] flex flex-col">
       <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
         <h3 class="font-extrabold text-lg text-slate-900">👥 Leden beheren</h3>
@@ -9192,6 +9192,8 @@
       const m = document.getElementById('members-msg');
       m.className = 'text-xs font-bold ' + (ok ? 'text-emerald-700' : 'text-rose-700');
       m.textContent = t || '';
+      // Melding staat bovenaan het venster: in beeld brengen, anders lijkt een knop onderaan niets te doen
+      if (t) { try { m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { m.scrollIntoView(); } }
     }
     async function openMembersModal() {
       document.getElementById('members-modal').classList.remove('hidden');
