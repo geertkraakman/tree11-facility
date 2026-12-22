@@ -767,6 +767,25 @@
             <div id="ct-selected-materials" class="space-y-1.5"></div>
           </div>
         </div>
+
+        <!-- 3. BESTEDE TIJD -->
+        <div class="space-y-2 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+          <div>
+            <div class="text-sm font-extrabold text-slate-800">3. Hoe lang ben je ermee bezig geweest? <span class="text-rose-600">*</span></div>
+            <div class="text-[11px] text-slate-500">Alleen de tijd voor deze klus. Zo kun je later beter inplannen en delegeren.</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="ct-time-h" class="block text-[11px] font-bold text-slate-700 mb-1">Uren</label>
+              <input id="ct-time-h" type="number" inputmode="numeric" min="0" max="24" step="1" placeholder="0" class="w-full px-3 min-h-[48px] rounded-xl border border-slate-300 text-base sm:text-sm bg-white" />
+            </div>
+            <div>
+              <label for="ct-time-m" class="block text-[11px] font-bold text-slate-700 mb-1">Minuten</label>
+              <input id="ct-time-m" type="number" inputmode="numeric" min="0" max="59" step="5" placeholder="0" class="w-full px-3 min-h-[48px] rounded-xl border border-slate-300 text-base sm:text-sm bg-white" />
+            </div>
+          </div>
+          <p id="ct-time-hint" class="hidden text-[11px] font-semibold text-slate-700"></p>
+        </div>
       </div>
 
       <!-- Vaste onderbalk: foutmelding en knoppen blijven altijd zichtbaar -->
@@ -988,7 +1007,7 @@
       <div class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Taakomschrijving</label>
-          <input id="nt-title" type="text" placeholder="Bijv. Kabel loopband 4 vervangen" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+          <input id="nt-title" type="text" placeholder="Bijv. Kabel loopband 4 vervangen" oninput="updateEstimateHint('nt')" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -1016,16 +1035,30 @@
           </div>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-700">⏳ Verwachte duur (optioneel, voor de planning)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="nt-est-h" class="block text-[11px] font-bold text-slate-600 mb-1">Uren</label>
+              <input id="nt-est-h" type="number" inputmode="numeric" min="0" max="24" step="1" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+            <div>
+              <label for="nt-est-m" class="block text-[11px] font-bold text-slate-600 mb-1">Minuten</label>
+              <input id="nt-est-m" type="number" inputmode="numeric" min="0" max="59" step="5" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+          </div>
+          <div id="nt-est-hint" class="hidden flex flex-wrap items-center gap-2 text-[11px] text-slate-700"></div>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
           <label for="nt-series" class="block text-xs font-bold text-slate-700">Taak voor een reeks apparaten (optioneel)</label>
           <select id="nt-series" onchange="onTaskSeriesChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"></select>
           <div id="nt-series-range" class="hidden grid grid-cols-2 gap-2">
             <div>
               <label for="nt-ser-from" class="block text-[11px] font-bold text-slate-600 mb-1">Van nummer</label>
-              <input id="nt-ser-from" type="number" min="0" max="9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <input oninput="updateEstimateHint('nt')" id="nt-ser-from" type="number" min="0" max="9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
               <label for="nt-ser-to" class="block text-[11px] font-bold text-slate-600 mb-1">Tot en met nummer</label>
-              <input id="nt-ser-to" type="number" min="0" max="9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <input oninput="updateEstimateHint('nt')" id="nt-ser-to" type="number" min="0" max="9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <p class="col-span-2 text-[11px] text-slate-500">Bij het afronden kun je invullen welke nummers klaar zijn; de rest blijft als open taak staan.</p>
           </div>
@@ -1962,7 +1995,7 @@
         <input id="et-id" type="hidden" />
         <div>
           <label for="et-title" class="block text-xs font-bold text-slate-700 mb-1">Taakomschrijving</label>
-          <input id="et-title" type="text" maxlength="160" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+          <input id="et-title" oninput="updateEstimateHint('et')" type="text" maxlength="160" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -1982,6 +2015,20 @@
         <div>
           <label for="et-notes" class="block text-xs font-bold text-slate-700 mb-1">Notitie</label>
           <textarea id="et-notes" rows="5" maxlength="800" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div class="text-xs font-bold text-slate-700">⏳ Verwachte duur (optioneel, voor de planning)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="et-est-h" class="block text-[11px] font-bold text-slate-600 mb-1">Uren</label>
+              <input id="et-est-h" type="number" inputmode="numeric" min="0" max="24" step="1" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+            <div>
+              <label for="et-est-m" class="block text-[11px] font-bold text-slate-600 mb-1">Minuten</label>
+              <input id="et-est-m" type="number" inputmode="numeric" min="0" max="59" step="5" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+            </div>
+          </div>
+          <div id="et-est-hint" class="hidden flex flex-wrap items-center gap-2 text-[11px] text-slate-700"></div>
         </div>
         <div>
           <label for="et-repeat" class="block text-xs font-bold text-slate-700 mb-1">🔁 Herhalen</label>
@@ -2895,6 +2942,98 @@
       return names.map(n => `<option value="${esc(n)}"${n === (current || 'Geert') ? ' selected' : ''}>👤 ${esc(n)}</option>`).join('');
     }
 
+    // ==================== TIJDREGISTRATIE ====================
+    // Velden op een taak: timerStart (ms, alleen als de timer loopt), timerBy (naam), timeSpentMin (opgebouwde minuten),
+    // estMin (verwachte duur). Bij afronden: completionLog.minutes (verplicht) en completionLog.units (aantal apparaten bij een reeks).
+    const TIME_MAX_MIN = 24 * 60;
+    function taskTimerMinutes(t, now) {
+      const acc = Number(t && t.timeSpentMin) || 0;
+      const run = t && t.timerStart ? Math.max(0, ((now || Date.now()) - Number(t.timerStart)) / 60000) : 0;
+      return acc + run;
+    }
+    function fmtMinutes(min) {
+      const m = Math.max(0, Math.round(Number(min) || 0));
+      if (m < 60) return m + ' min';
+      const h = Math.floor(m / 60), r = m % 60;
+      return h + 'u' + (r ? ' ' + String(r).padStart(2, '0') + 'm' : '');
+    }
+    // "Soort klus": zelfde reeks apparaten, of dezelfde omschrijving (nummers genegeerd, zodat "loopband 3" en "loopband 5" samen tellen)
+    function normJobTitle(s) { return String(s || '').toLowerCase().replace(/\d+/g, ' ').replace(/[^a-z\u00c0-\u024f\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function jobKeyOf(t) { return t.series ? 'reeks:' + t.series.key + '|' + normJobTitle(t.series.title) : normJobTitle(t.title); }
+    function seriesUnits(t) { return t && t.series ? Math.max(1, (Number(t.series.to) || 0) - (Number(t.series.from) || 0) + 1) : 1; }
+    // Gemiddelde van eerdere keren (bij een reeks: per apparaat)
+    function jobStats(key, excludeId) {
+      if (!key) return null;
+      const vals = [];
+      appState.tasks.forEach(t => {
+        if (!t.done || !t.completionLog || t.id === excludeId) return;
+        const min = Number(t.completionLog.minutes);
+        if (!(min > 0) || jobKeyOf(t) !== key) return;
+        vals.push(min / Math.max(1, Number(t.completionLog.units) || 1));
+      });
+      if (!vals.length) return null;
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return { avg, n: vals.length, min: Math.min(...vals), max: Math.max(...vals) };
+    }
+    // Verwachte duur voor de planning: zelf ingevuld, anders het gemiddelde van eerdere keren
+    function expectedMinutes(t) {
+      if (Number(t.estMin) > 0) return { min: Number(t.estMin), src: 'ingevuld' };
+      const st = jobStats(jobKeyOf(t), t.id);
+      return st ? { min: Math.round(st.avg * seriesUnits(t)), src: 'gemiddelde', n: st.n } : null;
+    }
+    function readHoursMinutes(hId, mId) {
+      const h = parseInt(document.getElementById(hId).value, 10) || 0;
+      const m = parseInt(document.getElementById(mId).value, 10) || 0;
+      return Math.max(0, h) * 60 + Math.max(0, m);
+    }
+    function fillHoursMinutes(hId, mId, total) {
+      const t = Math.round(Number(total) || 0);
+      document.getElementById(hId).value = t > 0 ? String(Math.floor(t / 60)) : '';
+      document.getElementById(mId).value = t > 0 ? String(t % 60) : '';
+    }
+    function startTaskTimer(id) {
+      const t = appState.tasks.find(x => x.id === id);
+      if (!t || t.done || t.timerStart) return;
+      t.timerStart = Date.now();
+      t.timerBy = currentUser.name;
+      saveAppState();
+      renderTasks();
+      renderRoster();
+      showToast('⏱ Timer gestart voor: ' + t.title);
+    }
+    function stopTaskTimer(id) {
+      const t = appState.tasks.find(x => x.id === id);
+      if (!t || !t.timerStart) return;
+      t.timeSpentMin = Math.round(taskTimerMinutes(t) * 10) / 10;
+      delete t.timerStart; delete t.timerBy;
+      saveAppState();
+      renderTasks();
+      renderRoster();
+      showToast('⏸ Timer gestopt: ' + fmtMinutes(t.timeSpentMin) + ' gewerkt.');
+    }
+    function taskTimeHtml(t) {
+      if (t.done) return '';
+      const running = !!t.timerStart;
+      const spent = taskTimerMinutes(t);
+      const exp = expectedMinutes(t);
+      const byOther = running && t.timerBy && t.timerBy !== currentUser.name ? ` bij ${esc(t.timerBy)}` : '';
+      return `<div class="mt-2 flex flex-wrap items-center gap-2">
+        ${running
+          ? `<button type="button" onclick="stopTaskTimer(${jsArg(t.id)})" class="min-h-[40px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold" aria-label="Timer stoppen">⏸ Stop</button>
+             <span class="text-[11px] font-bold text-rose-700" data-timer-start="${esc(String(t.timerStart))}" data-timer-acc="${esc(String(Number(t.timeSpentMin) || 0))}" data-timer-by="${byOther}">⏱ ${fmtMinutes(spent)} · loopt${byOther}</span>`
+          : `<button type="button" onclick="startTaskTimer(${jsArg(t.id)})" class="min-h-[40px] px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[11px] font-bold" aria-label="Timer starten">▶ Start</button>
+             ${spent > 0 ? `<span class="text-[11px] font-bold text-slate-600">⏱ ${fmtMinutes(spent)} gewerkt</span>` : ''}`}
+        ${exp ? `<span class="text-[11px] text-slate-500" title="${exp.src === 'ingevuld' ? 'Zelf ingevulde verwachte duur' : 'Gemiddelde van eerdere keren'}">${exp.src === 'ingevuld' ? '⏳ verwacht ' + fmtMinutes(exp.min) : '📊 meestal ±' + fmtMinutes(exp.min) + ' (' + exp.n + '×)'}</span>` : ''}
+      </div>`;
+    }
+    // Lopende timers elke 20 seconden bijwerken zonder de lijst opnieuw op te bouwen
+    setInterval(() => {
+      document.querySelectorAll('[data-timer-start]').forEach(el => {
+        const min = (Number(el.getAttribute('data-timer-acc')) || 0) + Math.max(0, (Date.now() - Number(el.getAttribute('data-timer-start'))) / 60000);
+        el.textContent = '⏱ ' + fmtMinutes(min) + ' · loopt' + (el.getAttribute('data-timer-by') || '');
+      });
+    }, 20000);
+
     function renderTaskCardHtml(t) {
       let logHtml = '';
       if (t.done && t.completionLog) {
@@ -2905,6 +3044,7 @@
           <div class="mt-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-slate-700 space-y-1">
             <div><strong class="text-[#3B4622]">Werkomschrijving:</strong> ${esc(t.completionLog.workDescription)}</div>
             <div><strong class="text-[#3B4622]">Materiaal:</strong> ${mats || 'Niet opgegeven'}</div>
+            ${Number(t.completionLog.minutes) > 0 ? `<div><strong class="text-[#3B4622]">Bestede tijd:</strong> ${fmtMinutes(t.completionLog.minutes)}${Number(t.completionLog.units) > 1 ? ` <span class="text-slate-500">(±${fmtMinutes(t.completionLog.minutes / t.completionLog.units)} per apparaat)</span>` : ''}</div>` : ''}
             <div class="text-[11px] text-slate-500">Afgerond door: ${esc(t.completionLog.completedBy || 'Geert')} ${t.completionLog.completedAt ? 'op ' + esc(t.completionLog.completedAt) : ''}</div>
           </div>
         `;
@@ -2936,7 +3076,7 @@
                 <button type="button" onclick="setTaskDateQuick(${jsArg(t.id)}, 0)" class="min-h-[40px] px-3 rounded-lg ${t.date === getLocalTodayIso() ? 'bg-[#3B4622] text-white' : 'bg-white text-slate-800 border border-slate-300'} text-[11px] font-bold" aria-label="Plan vandaag">Vandaag</button>
                 <button type="button" onclick="setTaskDateQuick(${jsArg(t.id)}, 1)" class="min-h-[40px] px-3 rounded-lg ${t.date === addDaysIso(getLocalTodayIso(), 1) ? 'bg-[#3B4622] text-white' : 'bg-white text-slate-800 border border-slate-300'} text-[11px] font-bold" aria-label="Plan morgen">Morgen</button>
                 <select aria-label="Uitvoerende" onchange="setTaskAssignee(${jsArg(t.id)}, this.value)" class="min-h-[40px] px-2 py-1 rounded-lg border border-slate-200 text-xs bg-white">${assigneeOptions(t.assignee)}</select>
-              </div>`}
+              </div>${taskTimeHtml(t)}`}
             </div>
           </div>
           <div class="shrink-0 flex -mr-2 -mt-1.5">
@@ -2973,6 +3113,7 @@
         id: 't-' + Date.now() + '-r' + Math.random().toString(36).slice(2, 5),
         title: task.title, dept: task.dept, priority: task.priority, assignee: task.assignee,
         date: next, notes: task.notes || '', done: false, completionLog: null, repeat: task.repeat,
+        ...(Number(task.estMin) > 0 ? { estMin: Number(task.estMin) } : {}),
         ...(task.series ? { series: { ...task.series } } : {}),
         ...(task.equipmentId && appState.equipment.some(e => e.id === task.equipmentId) ? { equipmentId: task.equipmentId } : {})
       };
@@ -2993,6 +3134,8 @@
       document.getElementById('et-dept').innerHTML = deptOptionsHtml('') + (appState.departments.some(d => d.name === t.dept) ? '' : `<option value="${esc(t.dept)}">${esc(t.dept)}</option>`);
       document.getElementById('et-dept').value = t.dept;
       document.getElementById('et-repeat').value = ['weekly', 'monthly'].includes(t.repeat) ? t.repeat : '';
+      fillHoursMinutes('et-est-h', 'et-est-m', Number(t.estMin) || 0);
+      updateEstimateHint('et');
       document.getElementById('edit-task-modal').classList.remove('hidden');
       setTimeout(() => document.getElementById('et-title').focus(), 50);
     }
@@ -3008,6 +3151,8 @@
       if (dept) t.dept = dept;
       const rep = document.getElementById('et-repeat').value;
       if (['weekly', 'monthly'].includes(rep)) t.repeat = rep; else delete t.repeat;
+      const est = readHoursMinutes('et-est-h', 'et-est-m');
+      if (est > 0) t.estMin = Math.min(TIME_MAX_MIN, est); else delete t.estMin;
       if (t.projectId && t.stepId) {
         const pr = appState.projects.find(x => x.id === t.projectId);
         const st = pr && pr.steps.find(x => x.id === t.stepId);
@@ -3165,6 +3310,18 @@
       document.getElementById('ct-new-mat-unit').value = 'stuks';
       document.getElementById('ct-stock-qty').value = '1';
       document.getElementById('ct-error-msg').classList.add('hidden');
+      // Bestede tijd: voorvullen met de gemeten tijd (een lopende timer telt mee tot nu)
+      const measured = taskTimerMinutes(t);
+      fillHoursMinutes('ct-time-h', 'ct-time-m', measured >= 0.5 ? Math.max(1, Math.round(measured)) : 0);
+      const ctStats = jobStats(jobKeyOf(t), t.id);
+      const timeHint = [
+        measured >= 0.5 ? `⏱ Gemeten met de timer: ${fmtMinutes(measured)}${t.timerStart ? ' (loopt nog, stopt bij afronden)' : ''}. Pas aan als dat niet klopt.` : '',
+        ctStats ? `📊 Eerdere keren: gemiddeld ${fmtMinutes(ctStats.avg)}${t.series ? ' per apparaat' : ''} (${ctStats.n}×).` : '',
+        t.series ? 'Vul de totale tijd in voor de nummers die je hebt afgerond.' : ''
+      ].filter(Boolean).join(' ');
+      const hintEl = document.getElementById('ct-time-hint');
+      hintEl.textContent = timeHint;
+      hintEl.classList.toggle('hidden', !timeHint);
       const serBox = document.getElementById('ct-series-box');
       if (t.series) {
         serBox.classList.remove('hidden');
@@ -3361,6 +3518,13 @@
         return;
       }
 
+      const spentMin = readHoursMinutes('ct-time-h', 'ct-time-m');
+      if (spentMin < 1 || spentMin > TIME_MAX_MIN) {
+        errBox.textContent = spentMin > TIME_MAX_MIN ? 'Bestede tijd kan niet meer dan 24 uur zijn.' : 'Bestede tijd is verplicht: vul in hoe lang je ermee bezig was.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
       let serRange = null;
       if (task.series) {
         const r = readRange('ct-ser-from', 'ct-ser-to');
@@ -3405,6 +3569,9 @@
       const todayStr = getLocalTodayIso();
       let serInfo = '';
       let partialSplit = false;
+      // Timer afsluiten vóór een eventuele splitsing: de tijd staat nu in de afronding, open delen beginnen weer bij nul
+      delete task.timerStart; delete task.timerBy; delete task.timeSpentMin;
+      const doneUnits = serRange ? Math.max(1, serRange.to - serRange.from + 1) : 1;
       if (serRange) {
         const sr = task.series;
         const wasPartial = serRange.from > sr.from || serRange.to < sr.to;
@@ -3426,6 +3593,8 @@
         workDescription: workDesc,
         noMaterial,
         materials: loggedMaterials,
+        minutes: spentMin,
+        ...(doneUnits > 1 ? { units: doneUnits } : {}),
         completedBy: currentUser.name,
         completedAt: todayStr
       };
@@ -3438,6 +3607,7 @@
         workDescription: workDesc,
         materials: loggedMaterials,
         noMaterial,
+        minutes: spentMin,
         completedBy: currentUser.name
       });
 
@@ -3588,7 +3758,7 @@
             </div>
             <p class="text-xs text-slate-600">${esc(h.workDescription)}</p>
             <div class="pt-1">${matsHtml}</div>
-            <div class="text-[11px] text-slate-400">Uitgevoerd door: ${esc(h.completedBy || 'Geert')}</div>
+            <div class="text-[11px] text-slate-400">Uitgevoerd door: ${esc(h.completedBy || 'Geert')}${Number(h.minutes) > 0 ? ' • ⏱ ' + esc(fmtMinutes(h.minutes)) : ''}</div>
           </div>
         `;
       }).join('');
@@ -3651,7 +3821,7 @@
       const key = document.getElementById('nt-series').value;
       const box = document.getElementById('nt-series-range');
       box.classList.toggle('hidden', !key);
-      if (!key) return;
+      if (!key) { updateEstimateHint('nt'); return; }
       const units = eqGroupUnits(key);
       const nums = units.map(u => u.number).filter(n => Number.isInteger(n));
       document.getElementById('nt-ser-from').value = nums.length ? Math.min(...nums) : 1;
@@ -3659,6 +3829,36 @@
       const t = document.getElementById('nt-title');
       if (!t.value.trim() && units[0]) t.value = 'Onderhoud ' + units[0].group;
       if (units[0] && appState.departments.some(d => d.name === units[0].dept)) document.getElementById('nt-dept').value = units[0].dept;
+      updateEstimateHint('nt');
+    }
+    // Voorstel voor de verwachte duur op basis van eerdere keren (nieuwe taak: 'nt', bewerken: 'et')
+    let estimateSuggestion = { nt: 0, et: 0 };
+    function estimateDraft(prefix) {
+      const title = document.getElementById(prefix + '-title').value.trim();
+      if (prefix === 'nt') {
+        const serKey = document.getElementById('nt-series').value;
+        if (serKey) {
+          const from = parseInt(document.getElementById('nt-ser-from').value, 10), to = parseInt(document.getElementById('nt-ser-to').value, 10);
+          return { title, series: { key: serKey, title, from: Number.isInteger(from) ? from : 1, to: Number.isInteger(to) ? to : 1 } };
+        }
+        return { title };
+      }
+      const t = appState.tasks.find(x => x.id === document.getElementById('et-id').value);
+      return t && t.series ? { id: t.id, title, series: t.series } : { id: t && t.id, title };
+    }
+    function updateEstimateHint(prefix) {
+      const el = document.getElementById(prefix + '-est-hint');
+      if (!el) return;
+      const d = estimateDraft(prefix);
+      const st = normJobTitle(d.title) ? jobStats(jobKeyOf(d), d.id) : null;
+      estimateSuggestion[prefix] = st ? Math.max(1, Math.round(st.avg * seriesUnits(d))) : 0;
+      if (!st) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      el.innerHTML = `<span>💡 Eerder ${st.n}× gedaan: gemiddeld ${esc(fmtMinutes(st.avg))}${d.series ? ' per apparaat, dus ±' + esc(fmtMinutes(estimateSuggestion[prefix])) + ' voor ' + seriesUnits(d) + ' apparaten' : ''}${st.n > 1 ? ' (' + esc(fmtMinutes(st.min)) + ' – ' + esc(fmtMinutes(st.max)) + ')' : ''}.</span>
+        <button type="button" onclick="applyEstimateSuggestion('${prefix}')" class="min-h-[36px] px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-800">Overnemen</button>`;
+      el.classList.remove('hidden');
+    }
+    function applyEstimateSuggestion(prefix) {
+      if (estimateSuggestion[prefix] > 0) fillHoursMinutes(prefix + '-est-h', prefix + '-est-m', estimateSuggestion[prefix]);
     }
     function openTaskForSeries(key) {
       openNewTaskModal();
@@ -3718,6 +3918,8 @@
       document.getElementById('nt-date').value = getLocalTodayIso();
       fillTaskSeriesSelect('');
       document.getElementById('nt-repeat').value = '';
+      fillHoursMinutes('nt-est-h', 'nt-est-m', 0);
+      updateEstimateHint('nt');
       pendingTaskPhotos = [];
       renderTaskPhotos();
       document.getElementById('new-task-modal').classList.remove('hidden');
@@ -3747,12 +3949,14 @@
         done: false,
         completionLog: null,
         ...(['weekly', 'monthly'].includes(document.getElementById('nt-repeat').value) ? { repeat: document.getElementById('nt-repeat').value } : {}),
-        ...(pendingTaskEquipmentId ? { equipmentId: pendingTaskEquipmentId } : {})
+        ...(pendingTaskEquipmentId ? { equipmentId: pendingTaskEquipmentId } : {}),
+        ...((est => est > 0 ? { estMin: Math.min(TIME_MAX_MIN, est) } : {})(readHoursMinutes('nt-est-h', 'nt-est-m')))
       });
       pendingTaskEquipmentId = '';
       pendingTaskPhotos = [];
       document.getElementById('nt-title').value = '';
       document.getElementById('nt-notes').value = '';
+      fillHoursMinutes('nt-est-h', 'nt-est-m', 0);
       closeModal('new-task-modal');
       saveAppState();
       renderDepartmentFilters();
@@ -8320,6 +8524,51 @@
         <div class="space-y-3" id="roster-tasks-box">${rosterTasksInner(days, today)}</div>`;
     }
     // Onderste deel van het rooster: dagnotities + ingeplande taken (los te verversen zonder de invoervelden te verstoren)
+    // Lengte van een dienst in minuten uit het label ("08:00 - 16:30" = 510); Vrij = 0; onbekend = null
+    function shiftMinutes(shiftId) {
+      const st = SHIFT_TYPES.find(x => x.id === shiftId);
+      if (!st) return null;
+      if (st.id === 'VRIJ') return 0;
+      const m = /(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/.exec(st.label);
+      if (!m) return null;
+      let mins = (+m[3] * 60 + +m[4]) - (+m[1] * 60 + +m[2]);
+      if (mins < 0) mins += 24 * 60;
+      return mins;
+    }
+    // Dagplanning: per persoon de verwachte tijd van de open taken op die dag, naast de dienst
+    function dayPlanByPerson(day, list) {
+      const byName = new Map();
+      list.forEach(t => {
+        const name = t.assignee || 'Geert';
+        if (!byName.has(name)) byName.set(name, { name, min: 0, unknown: 0, depts: new Set(), count: 0 });
+        const p = byName.get(name);
+        const exp = expectedMinutes(t);
+        if (exp) p.min += exp.min; else p.unknown++;
+        p.depts.add(t.dept);
+        p.count++;
+      });
+      return [...byName.values()].map(p => {
+        const member = appState.team.find(m => m.name === p.name);
+        const shiftId = member ? ((appState.roster.shifts[day] || {})[member.id] || '') : '';
+        return { ...p, shift: shiftId ? shiftMinutes(shiftId) : null, shiftId };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    }
+    function dayPlanHtml(day, list) {
+      const plan = dayPlanByPerson(day, list);
+      if (!plan.length) return '';
+      return `<div class="flex flex-wrap gap-1.5">${plan.map(p => {
+        const over = p.shift !== null && p.shift > 0 && p.min > p.shift;
+        const free = p.shiftId === 'VRIJ';
+        const warn = free ? '⚠️ staat vrij' : over ? `⚠️ ${fmtMinutes(p.min - p.shift)} te veel` : '';
+        return `<div class="text-[11px] rounded-xl px-2.5 py-1.5 border ${warn ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+          <span class="font-extrabold">👤 ${esc(p.name)}</span>
+          · ⏳ ${p.min ? esc(fmtMinutes(p.min)) : '0 min'} gepland${p.shift ? ' van ' + esc(fmtMinutes(p.shift)) + ' dienst' : ''}
+          · 📍 ${esc([...p.depts].join(', '))}
+          ${p.unknown ? ` · <span title="Geen verwachte duur en nog geen eerdere keren">${p.unknown} zonder duur</span>` : ''}
+          ${warn ? ` · <strong>${esc(warn)}</strong>` : ''}
+        </div>`;
+      }).join('')}</div>`;
+    }
     function rosterTasksInner(days, today) {
       const notes = (appState.roster && appState.roster.notes) || {};
       const weekTasks = appState.tasks.filter(t => !t.done && days.includes(t.date));
@@ -8331,11 +8580,12 @@
         return `<div class="space-y-1.5">
           <div class="text-[11px] font-extrabold uppercase tracking-wider ${d === today ? 'text-emerald-700' : 'text-slate-500'}">${esc(formatDayNl(d))}${d === today ? ' • vandaag' : ''}</div>
           ${note ? `<div class="text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">📝 ${esc(note)}</div>` : ''}
-          ${list.map(t => `<div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 ${urgencyOf(t.priority).border}">
+          ${dayPlanHtml(d, list)}
+          ${list.map(t => { const exp = expectedMinutes(t); return `<div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 ${urgencyOf(t.priority).border}">
               <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${urgencyOf(t.priority).badge}">${esc(urgencyOf(t.priority).label)}</span>
               <span class="text-xs font-bold text-slate-900">${esc(t.title)}</span>
-              <span class="text-[11px] text-slate-500">${esc(t.dept)} • 👤 ${esc(t.assignee || 'Geert')}</span>
-            </div>`).join('')}
+              <span class="text-[11px] text-slate-500">${esc(t.dept)} • 👤 ${esc(t.assignee || 'Geert')}${exp ? ' • ' + (exp.src === 'ingevuld' ? '⏳ ' : '📊 ±') + esc(fmtMinutes(exp.min)) : ''}${t.timerStart ? ' • ⏱ loopt' : ''}</span>
+            </div>`; }).join('')}
         </div>`;
       }).join('');
       return `<h3 class="text-sm font-extrabold text-slate-800">Ingeplande taken en notities deze week (${weekTasks.length})</h3>
