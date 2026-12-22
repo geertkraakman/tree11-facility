@@ -1633,7 +1633,8 @@
             <div>
               <label for="mb-role" class="block text-xs font-bold text-slate-700 mb-1">Rol</label>
               <select id="mb-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                <option value="medewerker">Medewerker (lezen en wijzigen)</option>
+                <option value="medewerker">Medewerker (storingen melden en taken afronden)</option>
+                <option value="hoofd">Hoofd afdeling (ook taken, projecten, apparaten en rooster)</option>
                 <option value="aannemer">Aannemer (alleen lezen)</option>
                 <option value="beheerder">Beheerder (alles, ook leden)</option>
               </select>
@@ -2685,7 +2686,7 @@
       let s = null;
       try { s = JSON.parse(localStorage.getItem('tree11_cloud_session_v1') || 'null'); } catch (e) { s = null; }
       if (!s || !s.role || !s.email) return null;
-      const labels = { beheerder: 'Beheerder', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
+      const labels = { beheerder: 'Beheerder', hoofd: 'Hoofd afdeling', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
       const name = String(s.name || String(s.email).split('@')[0] || 'Collega').slice(0, 60);
       return { name, role: labels[s.role] || 'Lid', cloud: true };
     }
@@ -2713,6 +2714,7 @@
     }
     function applyCloudIdentityToUser() {
       const id = cloudIdentity();
+      try { applyPermissions(); } catch (e) {}
       if (!id) return;
       currentUser = id;
       const l = document.getElementById('current-user-label');
@@ -2732,6 +2734,7 @@
       document.getElementById('main-app').classList.remove('hidden');
       document.getElementById('current-user-label').textContent = `${currentUser.name} (${currentUser.role})`;
       renderAll();
+      try { applyPermissions(); } catch (e) {}
       // Direct na inloggen tonen we het 8-tegel startscherm van TREE11
       openDepartmentHomeScreen();
       updateBackupStatus();
@@ -9313,7 +9316,7 @@
     const CLOUD_SESSION_KEY = 'tree11_cloud_session_v1';
     let cloudAuthProblem = '';
     let cloudRefreshPromise = null;
-    const CLOUD_ROLE_LABEL = { beheerder: 'Beheerder', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
+    const CLOUD_ROLE_LABEL = { beheerder: 'Beheerder', hoofd: 'Hoofd afdeling', medewerker: 'Medewerker', aannemer: 'Aannemer (alleen lezen)' };
     function readCloudSession() {
       try { const s = JSON.parse(localStorage.getItem(CLOUD_SESSION_KEY) || 'null'); return (s && s.access_token && s.refresh_token) ? s : null; } catch (e) { return null; }
     }
@@ -9533,7 +9536,7 @@
     }
     function renderMembers() {
       const box = document.getElementById('members-list');
-      const roleOpts = (cur) => ['beheerder', 'medewerker', 'aannemer'].map(r => `<option value="${r}" ${cur === r ? 'selected' : ''}>${esc(CLOUD_ROLE_LABEL[r])}</option>`).join('');
+      const roleOpts = (cur) => ['beheerder', 'hoofd', 'medewerker', 'aannemer'].map(r => `<option value="${r}" ${cur === r ? 'selected' : ''}>${esc(CLOUD_ROLE_LABEL[r])}</option>`).join('');
       box.innerHTML = membersCache.map(m => {
         const me = m.user_id === membersMe;
         const last = m.last_sign_in_at ? new Date(m.last_sign_in_at).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'nog nooit';
@@ -9992,6 +9995,60 @@
           });
         }, 80);
       }).observe(document.body, { childList: true, subtree: true });
+    })();
+  </script>
+  <script>
+    // ==================== RECHTEN PER ROL ====================
+    // Medewerker: storingen melden, taken afronden, timer en foto's. Projecten, apparaten en rooster alleen bekijken; geen taken aanmaken.
+    // Hoofd afdeling en beheerder: ook taken aanmaken en projecten, apparaten en rooster wijzigen. Leden beheren blijft alleen voor de beheerder.
+    // Let op: dit is een afscherming in de app; de database kent per rol alleen lezen/schrijven van het geheel.
+    const MANAGE_ACTIONS = [
+      // taken aanmaken
+      'openNewTaskModal', 'saveNewTask', 'openBulkTaskModal', 'saveBulkTasks', 'openTaskForEquipment', 'openTaskForSeries', 'openMaintenanceTaskForEquipment', 'createTaskFromStep', 'createTasksForOpenSteps',
+      // projecten
+      'openNewProjectModal', 'openSmartWizardModal', 'confirmProjectPlan', 'deleteProject', 'undoDeleteProject', 'openEditProjectModal', 'saveEditedProject', 'openAddProjectStepModal', 'saveNewProjectStep', 'openEditStepModal', 'saveEditedStep', 'deleteProjectStep', 'moveProjectStep', 'toggleProjectStep', 'markStepStarted', 'linkProjectDependencies', 'setProjectDate', 'setProjectDept', 'openReplanModal', 'applyReplan', 'addPunchItem', 'deletePunchItem', 'togglePunchItem', 'openAddRiskModal', 'saveNewRiskItem', 'toggleRiskChecked', 'promoteRiskToPhase0', 'openImportPlanModal', 'importPlanFromJson', 'loadImportPlanFile', 'pickImportPlanFile', 'undoImport', 'saveBlueprintChanges', 'clearBlueprintShapes', 'uploadBlueprintBackground', 'undoBlueprintShape', 'openAssignRolesModal', 'saveAssignRoles', 'saveLesson', 'deleteLesson', 'deleteProjectPhoto',
+      // apparaten, afdelingen en leveranciers
+      'openNewEquipmentModal', 'saveNewEquipment', 'deleteEquipment', 'deleteEquipmentGroup', 'applyEquipmentBulk', 'openEquipmentBulk', 'setEquipmentInterval', 'setEquipmentStatus', 'setEquipmentSupplier', 'markMaintenanceDone', 'markGroupMaintenanceDone', 'undoMaintenance', 'undoGroupMaintenance', 'openAddDeptModal', 'saveNewDepartment', 'setDeptInService', 'saveSupplier', 'deleteSupplier', 'editSupplier',
+      // rooster en team
+      'setShift', 'setDayNote', 'copyPreviousWeek', 'openAddMemberModal', 'openEditMemberModal', 'saveNewMember', 'removeMember',
+      // volledige back-up terugzetten
+      'importBackupJson'
+    ];
+    function cloudRoleNow() { const s = readCloudSession(); return (s && s.role) || ''; }
+    function canManage() { return ['beheerder', 'hoofd'].includes(cloudRoleNow()); }
+    function permDenied() { showToast('🔒 Dit kan alleen een hoofd afdeling of beheerder.'); }
+    // Acties afschermen (ook als ze via een omweg worden aangeroepen)
+    MANAGE_ACTIONS.forEach(name => {
+      const fn = window[name];
+      if (typeof fn !== 'function') return;
+      window[name] = function () { if (!canManage()) { permDenied(); return; } return fn.apply(this, arguments); };
+    });
+    // Knoppen verbergen en keuzelijsten/vinkjes uitschakelen voor wie niet mag wijzigen (werkt ook voor later opgebouwde lijsten)
+    (function () {
+      const sel = (attr) => MANAGE_ACTIONS.map(n => `body.t11-view-only [${attr}*="${n}("]`).join(',\n');
+      const css = `${sel('onclick')} { display: none !important; }
+${sel('onchange')}, ${sel('oninput')} { pointer-events: none !important; opacity: .55; }`;
+      const st = document.createElement('style');
+      st.id = 't11-perm-style';
+      st.textContent = css;
+      document.head.appendChild(st);
+    })();
+    function applyPermissions() {
+      document.body.classList.toggle('t11-view-only', !canManage());
+      // Ook toetsenbord en schermlezers: uitgeschakelde velden echt uitschakelen
+      document.querySelectorAll('select[onchange], input[onchange], input[oninput], textarea[onchange]').forEach(el => {
+        const h = (el.getAttribute('onchange') || '') + (el.getAttribute('oninput') || '');
+        if (MANAGE_ACTIONS.some(n => h.includes(n + '('))) el.disabled = !canManage();
+      });
+    }
+    // Na elke (her)opbouw van de schermen opnieuw toepassen
+    (function () {
+      const orig = window.renderAll;
+      if (typeof orig === 'function') window.renderAll = function () { const r = orig.apply(this, arguments); try { applyPermissions(); } catch (e) {} return r; };
+      ['renderEquipment', 'renderProjectsGrid', 'renderActiveProjectDetail', 'renderRoster', 'renderTasks'].forEach(n => {
+        const f = window[n];
+        if (typeof f === 'function') window[n] = function () { const r = f.apply(this, arguments); try { applyPermissions(); } catch (e) {} return r; };
+      });
     })();
   </script>
   <script>
