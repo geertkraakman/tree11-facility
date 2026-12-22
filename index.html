@@ -8905,12 +8905,36 @@
       const merged = merge3(base || undefined, local, remote, stats);
       return { merged: isPlainObj(merged) ? merged : local, stats };
     }
+    // Eerste keer samenvoegen op dit toestel (nog geen vergelijkingsbasis): de cloud is leidend.
+    // Alleen wat hier echt nieuw is gemaakt (id niet in de cloud én niet in de voorbeeldgegevens van een nieuw toestel)
+    // komt erbij. Zo komen weggegooide voorbeelden niet terug en overschrijven voorbeeldwaarden geen echte gegevens.
+    function firstSyncMerge(local, remote) {
+      const stats = { conflicts: 0, added: 0, removed: 0, kept: 0, fields: [], firstSync: true };
+      let demo = {};
+      try { demo = normalizeState(null) || {}; } catch (e) { demo = {}; }
+      const out = { ...remote };
+      Object.keys(local || {}).forEach(k => {
+        const l = local[k];
+        if (!Array.isArray(l) || !l.length || !l.every(isIdItem)) return;
+        const r = remote[k];
+        if (r !== undefined && !(Array.isArray(r) && r.every(isIdItem))) return;
+        const rArr = Array.isArray(r) ? r : [];
+        const rids = new Set(rArr.map(x => x.id));
+        const demoIds = new Set((Array.isArray(demo[k]) ? demo[k] : []).filter(isIdItem).map(x => x.id));
+        const extra = l.filter(x => !rids.has(x.id) && !demoIds.has(x.id));
+        if (extra.length) { out[k] = [...extra, ...rArr]; stats.added += extra.length; }
+      });
+      return { merged: out, stats };
+    }
     // Voegt cloud-gegevens samen met wat hier staat. Slaat lokaal op zonder te pushen; dat doet de aanroeper.
     function mergeRemoteIntoLocal(remotePayload, remoteUpdatedAt) {
       const url = cleanCloudUrl(appState.cloudConfig && appState.cloudConfig.url);
       // Losse kopie van de cloud-versie, genormaliseerd zoals de app hem zelf zou bewaren
       const remoteNorm = (() => { const { cloudConfig, ...rest } = normalizeState(JSON.parse(JSON.stringify(remotePayload))); return rest; })();
-      const { merged, stats } = mergeStates(readSyncBase(url), syncPayload(), JSON.parse(JSON.stringify(remoteNorm)));
+      const base = readSyncBase(url);
+      const { merged, stats } = base
+        ? mergeStates(base, syncPayload(), JSON.parse(JSON.stringify(remoteNorm)))
+        : firstSyncMerge(syncPayload(), JSON.parse(JSON.stringify(remoteNorm)));
       appState = normalizeState({ ...merged, cloudConfig: appState.cloudConfig });
       writeSyncBase(url, remoteNorm);                // de cloud-versie is nu verwerkt
       setLastSync(remoteUpdatedAt || remotePayload.updatedAt || '');
@@ -8920,6 +8944,7 @@
       return stats;
     }
     function mergeToastText(stats) {
+      if (stats.firstSync) return '☁️ Gegevens uit de cloud geladen' + (stats.added ? ` en ${stats.added} eigen toevoeging${stats.added === 1 ? '' : 'en'} van dit toestel toegevoegd.` : '.');
       return '☁️ Wijzigingen van anderen samengevoegd' + (stats.conflicts ? `. ${stats.conflicts}× hetzelfde veld door twee mensen gewijzigd: jouw versie is aangehouden.` : '.');
     }
 
