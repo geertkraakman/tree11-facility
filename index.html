@@ -10024,9 +10024,13 @@
       // volledige back-up terugzetten
       'importBackupJson'
     ];
+    // Alleen de beheerder: taken en storingen verwijderen
+    const ADMIN_ACTIONS = ['deleteTask', 'deleteTaskFromEdit'];
     function cloudRoleNow() { const s = readCloudSession(); return (s && s.role) || ''; }
     function canManage() { return ['beheerder', 'hoofd'].includes(cloudRoleNow()); }
+    function canAdmin() { return cloudRoleNow() === 'beheerder'; }
     function permDenied() { showToast('🔒 Dit kan alleen een hoofd afdeling of beheerder.'); }
+    function adminDenied() { showToast('🔒 Verwijderen kan alleen een beheerder.'); }
     // Acties afschermen (ook als ze via een omweg worden aangeroepen)
     MANAGE_ACTIONS.forEach(name => {
       const fn = window[name];
@@ -10036,11 +10040,21 @@
       guarded.__t11Guard = true;
       window[name] = guarded;
     });
+    ADMIN_ACTIONS.forEach(name => {
+      const fn = window[name];
+      if (typeof fn !== 'function') { console.warn('Rechten: functie niet gevonden', name); return; }
+      if (fn.__t11Guard) return;
+      const guarded = function () { if (!canAdmin()) { adminDenied(); return; } return fn.apply(this, arguments); };
+      guarded.__t11Guard = true;
+      window[name] = guarded;
+    });
     // Knoppen verbergen en keuzelijsten/vinkjes uitschakelen voor wie niet mag wijzigen (werkt ook voor later opgebouwde lijsten)
     (function () {
       const sel = (attr) => MANAGE_ACTIONS.map(n => `body.t11-view-only [${attr}*="${n}("]`).join(',\n');
+      const adminSel = ADMIN_ACTIONS.map(n => `body.t11-not-admin [onclick*="${n}("]`).join(',\n');
       const css = `${sel('onclick')} { display: none !important; }
-${sel('onchange')}, ${sel('oninput')} { pointer-events: none !important; opacity: .55; }`;
+${sel('onchange')}, ${sel('oninput')} { pointer-events: none !important; opacity: .55; }
+${adminSel} { display: none !important; }`;
       const st = document.createElement('style');
       st.id = 't11-perm-style';
       st.textContent = css;
@@ -10048,6 +10062,7 @@ ${sel('onchange')}, ${sel('oninput')} { pointer-events: none !important; opacity
     })();
     function applyPermissions() {
       document.body.classList.toggle('t11-view-only', !canManage());
+      document.body.classList.toggle('t11-not-admin', !canAdmin());
       // Ook toetsenbord en schermlezers: uitgeschakelde velden echt uitschakelen
       document.querySelectorAll('select[onchange], input[onchange], input[oninput], textarea[onchange]').forEach(el => {
         const h = (el.getAttribute('onchange') || '') + (el.getAttribute('oninput') || '');
