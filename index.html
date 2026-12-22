@@ -427,7 +427,7 @@
             <option value="Normaal">3 • Normaal</option>
             <option value="Laag">4 • Laag</option>
           </select>
-          <select id="task-status-filter" aria-label="Filter op status" onchange="renderTasks()" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+          <select id="task-status-filter" aria-label="Filter op status" onchange="renderTasks()" class="max-w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
             <option value="all">Openstaand + Afgerond (alles van afdeling)</option>
             <option value="open">Alleen openstaand</option>
             <option value="done">Alleen afgerond</option>
@@ -3081,9 +3081,9 @@
 
       return `
         <div class="bg-white p-4 rounded-2xl border ${t.done ? 'border-emerald-200/70 bg-slate-50/60' : 'border-slate-200 shadow-sm ' + urgencyOf(t.priority).border} flex items-start justify-between gap-3">
-          <div class="flex items-start gap-3 flex-1">
+          <div class="flex items-start gap-3 flex-1 min-w-0">
             <input type="checkbox" ${t.done ? 'checked' : ''} onchange="handleTaskCheckboxToggle(${jsArg(t.id)}, this)" class="mt-0.5 w-6 h-6 shrink-0 accent-[#3B4622] cursor-pointer" />
-            <div class="flex-1">
+            <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-bold text-sm ${t.done ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(t.title)}</span>
                 ${t.repeat ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200" title="Herhalende taak">🔁 ${t.repeat === 'monthly' ? 'maandelijks' : 'wekelijks'}</span>` : ''}
@@ -3104,7 +3104,7 @@
                 <input id="td-${esc(t.id)}" type="date" value="${esc(t.date || '')}" onchange="setTaskDate(${jsArg(t.id)}, this.value)" class="min-h-[40px] px-2 py-1 rounded-lg border ${t.date ? 'border-slate-200' : 'border-amber-300 bg-amber-50'} text-xs" />
                 <button type="button" onclick="setTaskDateQuick(${jsArg(t.id)}, 0)" class="min-h-[40px] px-3 rounded-lg ${t.date === getLocalTodayIso() ? 'bg-[#3B4622] text-white' : 'bg-white text-slate-800 border border-slate-300'} text-[11px] font-bold" aria-label="Plan vandaag">Vandaag</button>
                 <button type="button" onclick="setTaskDateQuick(${jsArg(t.id)}, 1)" class="min-h-[40px] px-3 rounded-lg ${t.date === addDaysIso(getLocalTodayIso(), 1) ? 'bg-[#3B4622] text-white' : 'bg-white text-slate-800 border border-slate-300'} text-[11px] font-bold" aria-label="Plan morgen">Morgen</button>
-                <select aria-label="Uitvoerende" onchange="setTaskAssignee(${jsArg(t.id)}, this.value)" class="min-h-[40px] px-2 py-1 rounded-lg border border-slate-200 text-xs bg-white">${assigneeOptions(t.assignee)}</select>
+                <select aria-label="Uitvoerende" onchange="setTaskAssignee(${jsArg(t.id)}, this.value)" class="max-w-full min-h-[40px] px-2 py-1 rounded-lg border border-slate-200 text-xs bg-white">${assigneeOptions(t.assignee)}</select>
               </div>${taskTimeHtml(t)}`}
             </div>
           </div>
