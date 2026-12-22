@@ -3587,7 +3587,9 @@
         task = splitSeriesTask(task, serRange.from, serRange.to);
         if (document.getElementById('ct-ser-maint').checked) {
           const units = eqGroupUnits(groupKey).filter(e => (e.number || 0) >= serRange.from && (e.number || 0) <= serRange.to);
-          units.forEach(e => applyMaintenance(e, todayStr, task.id, spentMin / doneUnits)); // tijd eerlijk verdeeld over de gedane apparaten
+          // Tijd eerlijk verdeeld over de apparaten die echt bestaan in dit bereik (niet over ontbrekende nummers)
+          const perUnitMin = spentMin / Math.max(1, units.length || doneUnits);
+          units.forEach(e => applyMaintenance(e, todayStr, task.id, perUnitMin));
           if (units.length) serInfo = ` Onderhoud bijgewerkt bij ${units.length} apparaten.`;
         }
         if (wasPartial) {
