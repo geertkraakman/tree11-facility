@@ -2946,6 +2946,7 @@
     // Velden op een taak: timerStart (ms, alleen als de timer loopt), timerBy (naam), timeSpentMin (opgebouwde minuten),
     // estMin (verwachte duur). Bij afronden: completionLog.minutes (verplicht) en completionLog.units (aantal apparaten bij een reeks).
     const TIME_MAX_MIN = 24 * 60;
+    const TIMER_LONG_MIN = 8 * 60; // langer dan dit: waarschuwen dat de timer misschien vergeten is
     function taskTimerMinutes(t, now) {
       const acc = Number(t && t.timeSpentMin) || 0;
       const run = t && t.timerStart ? Math.max(0, ((now || Date.now()) - Number(t.timerStart)) / 60000) : 0;
@@ -3004,7 +3005,8 @@
     function stopTaskTimer(id) {
       const t = appState.tasks.find(x => x.id === id);
       if (!t || !t.timerStart) return;
-      t.timeSpentMin = Math.round(taskTimerMinutes(t) * 10) / 10;
+      // Begrensd op 24 uur: een vergeten timer (bijv. over de nacht) mag de registratie niet opblazen
+      t.timeSpentMin = Math.round(Math.min(TIME_MAX_MIN, taskTimerMinutes(t)) * 10) / 10;
       delete t.timerStart; delete t.timerBy;
       saveAppState();
       renderTasks();
@@ -3016,11 +3018,14 @@
       const running = !!t.timerStart;
       const spent = taskTimerMinutes(t);
       const exp = expectedMinutes(t);
-      const byOther = running && t.timerBy && t.timerBy !== currentUser.name ? ` bij ${esc(t.timerBy)}` : '';
+      const otherName = running && t.timerBy && t.timerBy !== currentUser.name ? String(t.timerBy) : '';
+      const byOther = otherName ? ' bij ' + esc(otherName) : '';
+      const longRun = running && spent > TIMER_LONG_MIN;
       return `<div class="mt-2 flex flex-wrap items-center gap-2">
         ${running
           ? `<button type="button" onclick="stopTaskTimer(${jsArg(t.id)})" class="min-h-[40px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold" aria-label="Timer stoppen">⏸ Stop</button>
-             <span class="text-[11px] font-bold text-rose-700" data-timer-start="${esc(String(t.timerStart))}" data-timer-acc="${esc(String(Number(t.timeSpentMin) || 0))}" data-timer-by="${byOther}">⏱ ${fmtMinutes(spent)} · loopt${byOther}</span>`
+             <span class="text-[11px] font-bold text-rose-700" data-timer-start="${esc(String(t.timerStart))}" data-timer-acc="${esc(String(Number(t.timeSpentMin) || 0))}" data-timer-by="${esc(otherName)}">⏱ ${fmtMinutes(spent)} · loopt${byOther}</span>
+             ${longRun ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300" title="Deze timer loopt al meer dan 8 uur">⚠️ loopt al lang — vergeten te stoppen?</span>` : ''}`
           : `<button type="button" onclick="startTaskTimer(${jsArg(t.id)})" class="min-h-[40px] px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[11px] font-bold" aria-label="Timer starten">▶ Start</button>
              ${spent > 0 ? `<span class="text-[11px] font-bold text-slate-600">⏱ ${fmtMinutes(spent)} gewerkt</span>` : ''}`}
         ${exp ? `<span class="text-[11px] text-slate-500" title="${exp.src === 'ingevuld' ? 'Zelf ingevulde verwachte duur' : 'Gemiddelde van eerdere keren'}">${exp.src === 'ingevuld' ? '⏳ verwacht ' + fmtMinutes(exp.min) : '📊 meestal ±' + fmtMinutes(exp.min) + ' (' + exp.n + '×)'}</span>` : ''}
@@ -3030,7 +3035,8 @@
     setInterval(() => {
       document.querySelectorAll('[data-timer-start]').forEach(el => {
         const min = (Number(el.getAttribute('data-timer-acc')) || 0) + Math.max(0, (Date.now() - Number(el.getAttribute('data-timer-start'))) / 60000);
-        el.textContent = '⏱ ' + fmtMinutes(min) + ' · loopt' + (el.getAttribute('data-timer-by') || '');
+        const by = el.getAttribute('data-timer-by') || '';
+        el.textContent = '⏱ ' + fmtMinutes(min) + ' · loopt' + (by ? ' bij ' + by : '');
       });
     }, 20000);
 
@@ -3312,10 +3318,11 @@
       document.getElementById('ct-error-msg').classList.add('hidden');
       // Bestede tijd: voorvullen met de gemeten tijd (een lopende timer telt mee tot nu)
       const measured = taskTimerMinutes(t);
-      fillHoursMinutes('ct-time-h', 'ct-time-m', measured >= 0.5 ? Math.max(1, Math.round(measured)) : 0);
+      fillHoursMinutes('ct-time-h', 'ct-time-m', measured >= 0.5 ? Math.min(TIME_MAX_MIN, Math.max(1, Math.round(measured))) : 0);
       const ctStats = jobStats(jobKeyOf(t), t.id);
       const timeHint = [
         measured >= 0.5 ? `⏱ Gemeten met de timer: ${fmtMinutes(measured)}${t.timerStart ? ' (loopt nog, stopt bij afronden)' : ''}. Pas aan als dat niet klopt.` : '',
+        measured > TIMER_LONG_MIN ? '⚠️ Dat is erg lang: is de timer misschien blijven lopen? Vul dan de echte tijd in.' : '',
         ctStats ? `📊 Eerdere keren: gemiddeld ${fmtMinutes(ctStats.avg)}${t.series ? ' per apparaat' : ''} (${ctStats.n}×).` : '',
         t.series ? 'Vul de totale tijd in voor de nummers die je hebt afgerond.' : ''
       ].filter(Boolean).join(' ');
