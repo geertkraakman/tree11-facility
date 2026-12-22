@@ -215,19 +215,26 @@
         </div>
       </div>
 
-      <button id="quick-login-btn" onclick="quickLoginGeert()" class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mb-5">
-        <span id="quick-login-label">⚡ Direct openen als Geert (Beheerder)</span>
+      <div id="login-cloud-start" class="mb-5">
+        <button type="button" id="login-cloud-btn" onclick="openCloudLoginFromStart()" class="w-full min-h-[52px] py-3.5 px-4 bg-[#3B4622] hover:bg-[#2F381A] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2">
+          ☁️ Inloggen met je account
+        </button>
+        <p class="mt-2 text-xs text-slate-600 text-center">Collega? Log in met je e-mailadres en het wachtwoord dat je van Geert kreeg.</p>
+      </div>
+
+      <button id="quick-login-btn" onclick="quickLoginGeert()" class="hidden w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mb-5">
+        <span id="quick-login-label"></span>
       </button>
       <div id="login-cloud-note" class="hidden -mt-3 mb-5 text-xs text-slate-600 text-center"></div>
       <div id="login-scan-note" class="hidden mb-5 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5 text-center" role="status"></div>
 
-      <div id="team-login-sep" class="relative flex py-2 items-center mb-5">
+      <div id="team-login-sep" class="hidden relative flex py-2 items-center mb-5">
         <div class="flex-grow border-t border-slate-200"></div>
         <span class="flex-shrink mx-3 text-xs text-slate-400 uppercase font-semibold">Of log in als teamlid</span>
         <div class="flex-grow border-t border-slate-200"></div>
       </div>
 
-      <div id="team-login-form" class="space-y-3">
+      <div id="team-login-form" class="hidden space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Naam medewerker</label>
           <input id="login-name" type="text" placeholder="Bijv. Sander, Roy of Britt" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -2667,8 +2674,10 @@
 
     // ==================== LOGIN & NAVIGATIE ====================
     function quickLoginGeert() {
-      // Met een cloud-inlog openen we de app als die persoon; anders zoals vroeger als Geert
-      currentUser = cloudIdentity() || { name: 'Geert', role: 'Beheerder & Technische Dienst' };
+      // De app opent alleen met een cloud-inlog, als die persoon. Geen inlog? Dan eerst inloggen.
+      const id = cloudIdentity();
+      if (!id) { openCloudLoginFromStart(); return; }
+      currentUser = id;
       enterApp();
     }
     // Naam en rol uit het cloud-account (null als er geen geldige cloud-inlog met rol is)
@@ -2685,12 +2694,22 @@
       const id = cloudIdentity();
       const label = document.getElementById('quick-login-label');
       if (!label) return;
-      label.textContent = id ? `⚡ Doorgaan als ${id.name} (${id.role})` : '⚡ Direct openen als Geert (Beheerder)';
+      label.textContent = id ? `⚡ Doorgaan als ${id.name} (${id.role})` : '';
+      document.getElementById('quick-login-btn').classList.toggle('hidden', !id);
       const note = document.getElementById('login-cloud-note');
       note.classList.toggle('hidden', !id);
       if (id) note.innerHTML = 'Je bent op dit apparaat ingelogd bij de cloud. Ander account? Log dan in de app uit bij ☁️ Cloud Sync.';
-      document.getElementById('team-login-sep').classList.toggle('hidden', !!id);
-      document.getElementById('team-login-form').classList.toggle('hidden', !!id);
+      // Vrije naam-inlog is uit: iedereen logt in met een eigen account
+      document.getElementById('team-login-sep').classList.add('hidden');
+      document.getElementById('team-login-form').classList.add('hidden');
+      const cloudStart = document.getElementById('login-cloud-start');
+      if (cloudStart) cloudStart.classList.toggle('hidden', !!id);
+    }
+    // Vanaf het startscherm direct naar de cloud-inlog; na een geslaagde inlog opent de app als die persoon
+    function openCloudLoginFromStart() {
+      openCloudSyncModal();
+      const email = document.getElementById('sb-email');
+      setTimeout(() => { try { (email.value ? document.getElementById('sb-password') : email).focus(); } catch (e) {} }, 50);
     }
     function applyCloudIdentityToUser() {
       const id = cloudIdentity();
@@ -2701,7 +2720,7 @@
     }
 
     function handleTeamLogin() {
-      if (cloudIdentity()) { quickLoginGeert(); return; } // naam komt uit het account
+      quickLoginGeert(); return; // naam komt altijd uit het account; zonder inlog eerst inloggen
       const name = document.getElementById('login-name').value.trim() || 'Collega';
       const role = document.getElementById('login-role').value;
       currentUser = { name, role };
@@ -9429,6 +9448,11 @@
         updateCloudBadge();
         applyCloudIdentityToUser();
         renderLoginScreen();
+        // Ingelogd vanaf het startscherm? Dan venster dicht en meteen de app in als deze persoon
+        if (cloudIdentity() && !document.getElementById('login-screen').classList.contains('hidden')) {
+          closeModal('cloud-sync-modal');
+          quickLoginGeert();
+        }
         showToast(`🔐 Ingelogd als ${s.name || s.email}${s.role ? ' (' + CLOUD_ROLE_LABEL[s.role] + ')' : ''}`);
         syncOnStartup().then(() => { hydrateCloudPhotos(); uploadPendingPhotos(false); });
       } catch (e) {
@@ -9617,7 +9641,9 @@
       renderCloudAuth();
       updateCloudBadge();
       renderLoginScreen();
-      showToast('Uitgelogd uit de cloud. Je lokale gegevens blijven staan.');
+      // Zonder inlog geen toegang: terug naar het startscherm
+      if (!document.getElementById('main-app').classList.contains('hidden')) { closeModal('cloud-sync-modal'); logoutUser(); }
+      showToast('Uitgelogd. Je lokale gegevens blijven op dit toestel staan.');
     }
 
     // Haalt de cloud-rij op. metaOnly = alleen het tijdstip van de laatste wijziging (licht)
