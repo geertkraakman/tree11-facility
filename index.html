@@ -8944,7 +8944,7 @@
       return stats;
     }
     function mergeToastText(stats) {
-      if (stats.firstSync) return '☁️ Gegevens uit de cloud geladen' + (stats.added ? ` en ${stats.added} eigen toevoeging${stats.added === 1 ? '' : 'en'} van dit toestel toegevoegd.` : '.');
+      if (stats.firstSync) return '☁️ Eerste koppeling: de gegevens uit de cloud zijn leidend' + (stats.added ? `. ${stats.added} eigen toevoeging${stats.added === 1 ? '' : 'en'} van dit toestel ${stats.added === 1 ? 'is' : 'zijn'} behouden.` : '.');
       return '☁️ Wijzigingen van anderen samengevoegd' + (stats.conflicts ? `. ${stats.conflicts}× hetzelfde veld door twee mensen gewijzigd: jouw versie is aangehouden.` : '.');
     }
 
@@ -9522,7 +9522,10 @@
         if (!row || !row.payload) { cloudStatus = 'ok'; updateCloudBadge(); return; }
         const lastSync = getLastSync();
         const localDirty = (appState.updatedAt || '') > lastSync;
-        if (!readSyncBase(url) && !localDirty) writeSyncBase(url, syncPayload()); // eerste keer: huidige stand is gelijk aan de cloud
+        // Basis alleen nu al vastleggen als dit toestel aantoonbaar gelijk is aan de cloud. Anders legt applyRemotePayload
+        // de basis pas vast ná het verwerken van de cloudstand (ook als die update eerst in de wachtrij staat), en geldt
+        // tot die tijd de veilige eerste-koppelingsregel (firstSyncMerge: cloud leidend).
+        if (!readSyncBase(url) && !localDirty && row.updatedAt && row.updatedAt === lastSync) writeSyncBase(url, syncPayload());
         if (row.updatedAt && row.updatedAt !== lastSync) {
           // Nooit ingrijpen terwijl iemand een venster open heeft of typt: dan wachten
           if (userBusy()) queueCloudUpdate(row, localDirty);
