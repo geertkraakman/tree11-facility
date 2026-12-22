@@ -3587,7 +3587,7 @@
         task = splitSeriesTask(task, serRange.from, serRange.to);
         if (document.getElementById('ct-ser-maint').checked) {
           const units = eqGroupUnits(groupKey).filter(e => (e.number || 0) >= serRange.from && (e.number || 0) <= serRange.to);
-          units.forEach(e => applyMaintenance(e, todayStr, task.id));
+          units.forEach(e => applyMaintenance(e, todayStr, task.id, spentMin / doneUnits)); // tijd eerlijk verdeeld over de gedane apparaten
           if (units.length) serInfo = ` Onderhoud bijgewerkt bij ${units.length} apparaten.`;
         }
         if (wasPartial) {
@@ -3892,14 +3892,19 @@
       const right = b < sr.to ? [b + 1, sr.to] : null;
       if (!left && !right) return task; // alles gedaan
       const stamp = Date.now();
+      // Verwachte duur geldt voor de hele reeks: per apparaat omrekenen naar elk deel
+      const estPerUnit = Number(task.estMin) > 0 ? Number(task.estMin) / seriesUnits(task) : 0;
+      const estFor = (from, to) => Math.max(1, Math.round(estPerUnit * (to - from + 1)));
       const doneCopy = JSON.parse(JSON.stringify(task));
       doneCopy.id = 't-' + stamp + '-klaar';
       delete doneCopy.projectId; delete doneCopy.stepId; // de projectstap blijft aan de open taak gekoppeld
       doneCopy.series = { key: sr.key, title: sr.title, from: a, to: b };
+      if (estPerUnit) doneCopy.estMin = estFor(a, b);
       doneCopy.title = seriesLabel(sr.title, a, b);
       const idx = appState.tasks.findIndex(x => x.id === task.id);
       const keep = left || right;
       task.series = { key: sr.key, title: sr.title, from: keep[0], to: keep[1] };
+      if (estPerUnit) task.estMin = estFor(keep[0], keep[1]);
       task.title = seriesLabel(sr.title, keep[0], keep[1]);
       const extras = [];
       if (left && right) {
@@ -3907,6 +3912,7 @@
         more.id = 't-' + stamp + '-rest';
         delete more.projectId; delete more.stepId;
         more.series = { key: sr.key, title: sr.title, from: right[0], to: right[1] };
+        if (estPerUnit) more.estMin = estFor(right[0], right[1]);
         more.title = seriesLabel(sr.title, right[0], right[1]);
         more.done = false; more.completionLog = null;
         extras.push(more);
@@ -7018,10 +7024,10 @@
       eq.intervalDays = n;
       saveAppState(); renderEquipment();
     }
-    function applyMaintenance(eq, today, taskId) {
+    function applyMaintenance(eq, today, taskId, minutes) {
       const interval = [30, 90, 180, 365].includes(eq.intervalDays) ? eq.intervalDays : 90;
       const next = addDaysIso(today, interval);
-      eq.history = [{ date: today, previousNext: eq.nextDate || '', previousLast: eq.lastMaintenance || '', nextDate: next, by: currentUser.name, ...(taskId ? { taskId } : {}) }].concat(Array.isArray(eq.history) ? eq.history : []).slice(0, 20);
+      eq.history = [{ date: today, previousNext: eq.nextDate || '', previousLast: eq.lastMaintenance || '', nextDate: next, by: currentUser.name, ...(taskId ? { taskId } : {}), ...(Number(minutes) > 0 ? { minutes: Math.round(Number(minutes) * 10) / 10 } : {}) }].concat(Array.isArray(eq.history) ? eq.history : []).slice(0, 20);
       eq.lastMaintenance = today;
       eq.nextDate = next;
       return next;
@@ -7098,7 +7104,7 @@
               ${[30, 90, 180, 365].map(n => `<option value="${n}"${n === interval ? ' selected' : ''}>${n} dagen</option>`).join('')}
             </select>
           </div>
-          ${hist.length ? `<details class="text-[11px] text-slate-600"><summary class="cursor-pointer font-bold min-h-[32px] flex items-center">Onderhoudslog (${hist.length})</summary><ul class="mt-1 space-y-0.5">${hist.map(h => `<li>${esc(fmtNlDate(h.date))} • door ${esc(h.by || '-')} • volgende ${esc(fmtNlDate(h.nextDate))}</li>`).join('')}</ul></details>` : ''}
+          ${hist.length ? `<details class="text-[11px] text-slate-600"><summary class="cursor-pointer font-bold min-h-[32px] flex items-center">Onderhoudslog (${hist.length})</summary><ul class="mt-1 space-y-0.5">${hist.map(h => `<li>${esc(fmtNlDate(h.date))} • door ${esc(h.by || '-')}${Number(h.minutes) > 0 ? ' • ⏱ ±' + esc(fmtMinutes(h.minutes)) : ''} • volgende ${esc(fmtNlDate(h.nextDate))}</li>`).join('')}</ul></details>` : ''}
           ${linked.length ? `<div class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">🔧 ${linked.length} open ${linked.length === 1 ? 'taak' : 'taken'}: ${esc(linked.slice(0, 2).map(t => t.title).join(' • '))}${linked.length > 2 ? ' …' : ''}</div>` : ''}
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
             <label class="block text-[11px] font-bold text-slate-600">Leverancier</label>
@@ -7122,7 +7128,7 @@
         return `<div class="flex flex-wrap items-center gap-2 py-2 border-b border-slate-100 last:border-0">
           <span class="font-bold text-xs text-slate-900 min-w-[9rem]">${esc(eq.name)}</span>
           <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full border ${mi.cls}">${esc(mi.label)}</span>
-          <span class="text-[11px] text-slate-600">📅 ${esc(fmtNlDate(eq.nextDate) || '-')}${eq.purchaseDate ? ' • 🛒 ' + esc(fmtNlDate(eq.purchaseDate)) : ''}</span>
+          <span class="text-[11px] text-slate-600">📅 ${esc(fmtNlDate(eq.nextDate) || '-')}${eq.purchaseDate ? ' • 🛒 ' + esc(fmtNlDate(eq.purchaseDate)) : ''}${Array.isArray(eq.history) && eq.history[0] && Number(eq.history[0].minutes) > 0 ? ' • 🔧 laatst ' + esc(fmtNlDate(eq.history[0].date)) + ', ⏱ ±' + esc(fmtMinutes(eq.history[0].minutes)) : ''}</span>
           <span class="flex-1"></span>
           <select aria-label="Status van ${esc(eq.name)}" onchange="setEquipmentStatus(${jsArg(eq.id)}, this.value)" class="min-h-[40px] px-2 rounded-lg border border-slate-300 text-[11px] bg-white">
             ${[...new Set(['Operationeel', 'Aandacht nodig', 'Buiten gebruik', eq.status])].map(st => `<option value="${esc(st)}"${st === eq.status ? ' selected' : ''}>${esc(st)}</option>`).join('')}
