@@ -9389,11 +9389,12 @@
     async function fetchCloudMember(url, key, s) {
       try {
         const res = await fetch(`${url}/rest/v1/tree11_members?select=role,name&user_id=eq.${encodeURIComponent(s.user_id)}`, { headers: cloudHeaders(key, { Authorization: `Bearer ${s.access_token}` }) });
-        if (!res.ok) return { role: '', name: '' };
+        // failed = kon niet worden gecontroleerd (geen internet, storing). Dat is iets anders dan "geen rol".
+        if (!res.ok) return { role: '', name: '', failed: true };
         const rows = await res.json();
         const r = Array.isArray(rows) && rows[0] ? rows[0] : null;
         return { role: r && CLOUD_ROLE_LABEL[r.role] ? r.role : '', name: r && typeof r.name === 'string' ? r.name.slice(0, 60) : '' };
-      } catch (e) { return { role: '', name: '' }; }
+      } catch (e) { return { role: '', name: '', failed: true }; }
     }
     async function fetchCloudRole(url, key, s) { return (await fetchCloudMember(url, key, s)).role; }
     function renderCloudAuth() {
@@ -9441,6 +9442,7 @@
           expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (Number(d.expires_in) || 3600), role: ''
         };
         const mem = await fetchCloudMember(url, key, s);
+        if (mem.failed) { st.innerHTML = '<span class="font-bold text-rose-700">Je wachtwoord klopt, maar je rol kon niet worden opgehaald (verbinding?). Probeer het zo opnieuw.</span>'; return; }
         s.role = mem.role; s.name = mem.name;
         writeCloudSession(s);
         cloudAuthProblem = '';
@@ -9804,7 +9806,8 @@
         const sess = await ensureCloudSession(url, key);
         if (sess) {
           const mem = await fetchCloudMember(url, key, sess);
-          if (mem.role !== sess.role || mem.name !== (sess.name || '')) {
+          // Alleen bijwerken als de rol echt is opgehaald; een storing mag niemand zijn rol (en toegang) afnemen
+          if (!mem.failed && (mem.role !== sess.role || mem.name !== (sess.name || ''))) {
             const cur = readCloudSession();
             if (cur) { cur.role = mem.role; cur.name = mem.name; writeCloudSession(cur); }
             renderCloudAuth(); renderLoginScreen();
@@ -10020,8 +10023,11 @@
     // Acties afschermen (ook als ze via een omweg worden aangeroepen)
     MANAGE_ACTIONS.forEach(name => {
       const fn = window[name];
-      if (typeof fn !== 'function') return;
-      window[name] = function () { if (!canManage()) { permDenied(); return; } return fn.apply(this, arguments); };
+      if (typeof fn !== 'function') { console.warn('Rechten: functie niet gevonden', name); return; }
+      if (fn.__t11Guard) return; // al afgeschermd
+      const guarded = function () { if (!canManage()) { permDenied(); return; } return fn.apply(this, arguments); };
+      guarded.__t11Guard = true;
+      window[name] = guarded;
     });
     // Knoppen verbergen en keuzelijsten/vinkjes uitschakelen voor wie niet mag wijzigen (werkt ook voor later opgebouwde lijsten)
     (function () {
@@ -10043,11 +10049,12 @@ ${sel('onchange')}, ${sel('oninput')} { pointer-events: none !important; opacity
     }
     // Na elke (her)opbouw van de schermen opnieuw toepassen
     (function () {
-      const orig = window.renderAll;
-      if (typeof orig === 'function') window.renderAll = function () { const r = orig.apply(this, arguments); try { applyPermissions(); } catch (e) {} return r; };
-      ['renderEquipment', 'renderProjectsGrid', 'renderActiveProjectDetail', 'renderRoster', 'renderTasks'].forEach(n => {
+      ['renderAll', 'renderEquipment', 'renderProjectsGrid', 'renderActiveProjectDetail', 'renderRoster', 'renderTasks'].forEach(n => {
         const f = window[n];
-        if (typeof f === 'function') window[n] = function () { const r = f.apply(this, arguments); try { applyPermissions(); } catch (e) {} return r; };
+        if (typeof f !== 'function' || f.__t11Perm) return; // niet dubbel omwikkelen
+        const w = function () { const r = f.apply(this, arguments); try { applyPermissions(); } catch (e) {} return r; };
+        w.__t11Perm = true;
+        window[n] = w;
       });
     })();
   </script>
