@@ -442,9 +442,9 @@
 
         <!-- TAKEN VAN DE GEKOZEN AFDELING (OPENSTAAND & AFGEROND) -->
         <div role="tablist" aria-label="Openstaande of afgeronde taken" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
-          <button type="button" role="tab" id="task-tab-open" onclick="setTaskStatusTab('open')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">📋 Open (<span id="task-tab-open-count">0</span>)</button>
-          <button type="button" role="tab" id="task-tab-done" onclick="setTaskStatusTab('done')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">✅ Afgerond (<span id="task-tab-done-count">0</span>)</button>
-          <button type="button" role="tab" id="task-tab-time" onclick="setTaskStatusTab('time')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">⏱ Tijd</button>
+          <button type="button" role="tab" id="task-tab-open" aria-controls="tasks-list" onclick="setTaskStatusTab('open')" class="min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition">📋 Open (<span id="task-tab-open-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-done" aria-controls="tasks-list" onclick="setTaskStatusTab('done')" class="min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition">✅ Afgerond (<span id="task-tab-done-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-time" aria-controls="tasks-list" onclick="setTaskStatusTab('time')" class="min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition">⏱ Tijd</button>
         </div>
         <div id="tasks-list" class="space-y-4"></div>
       </section>
@@ -825,8 +825,8 @@
       </div>
 
       <div role="tablist" aria-label="Voorraad of verbruikshistorie" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
-        <button type="button" role="tab" id="inv-tab-stock" onclick="setInventoryTab('stock')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">📦 Voorraad (<span id="inv-tab-stock-count">0</span>)</button>
-        <button type="button" role="tab" id="inv-tab-history" onclick="setInventoryTab('history')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">🕘 Historie (<span id="inv-tab-history-count">0</span>)</button>
+        <button type="button" role="tab" id="inv-tab-stock" aria-controls="inv-pane-stock" onclick="setInventoryTab('stock')" class="min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition">📦 Voorraad (<span id="inv-tab-stock-count">0</span>)</button>
+        <button type="button" role="tab" id="inv-tab-history" aria-controls="inv-pane-history" onclick="setInventoryTab('history')" class="min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition">🕘 Historie (<span id="inv-tab-history-count">0</span>)</button>
       </div>
 
       <div id="inv-pane-stock" class="space-y-5">
@@ -3213,7 +3213,7 @@
         if (!b) return;
         const on = statusFilter === k;
         b.setAttribute('aria-selected', String(on));
-        b.className = 'min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        b.className = 'min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
         const c = document.getElementById('task-tab-' + k + '-count');
         if (c) c.textContent = n;
       });
@@ -3242,7 +3242,8 @@
       const head = `<div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap gap-1.5">${pb('week', 'Deze week')}${pb('month', 'Deze maand')}${pb('year', 'Dit jaar')}${pb('all', 'Alles')}</div>
           <div class="text-xs font-extrabold text-slate-700">Totaal: ${esc(fmtMinutes(total))}</div>
-        </div>`;
+        </div>
+        <div class="text-[11px] text-slate-500">Telt de tijd van afgeronde taken op de afrond-datum. Urgentie- en datumfilter tellen hier niet mee.</div>`;
       if (!people.length) return `<div class="space-y-3">${head}<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Geen vastgelegde tijd in deze periode${selectedDeptFilter === 'ALL' ? '' : ' voor ' + esc(selectedDeptFilter)}.</div></div>`;
       return `<div class="space-y-3">${head}${people.map(([who, v]) => {
         const items = v.items.slice().sort((a, b) => String(b.completionLog.completedAt || '').localeCompare(String(a.completionLog.completedAt || '')));
@@ -3330,6 +3331,7 @@
         const parts = [];
         if (search) parts.push(`zoekopdracht “${esc(document.getElementById('task-search').value.trim())}”`);
         if (urgencyFilter !== 'all') parts.push(`urgentie ${esc(urgencyOf(urgencyFilter).label)}`);
+        if (whenFilter !== 'all') parts.push({ today: 'datum vandaag', week: 'datum deze week', overdue: 'achterstallig' }[whenFilter] || 'datumfilter');
         list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
           <div class="text-3xl" aria-hidden="true">🔍</div>
           <div class="text-sm font-bold text-slate-800">Geen ${statusFilter === 'done' ? 'afgeronde' : 'openstaande'} taken gevonden</div>
@@ -3749,11 +3751,13 @@
       inventoryTab = which === 'history' ? 'history' : 'stock';
       [['stock', appState.inventory.length], ['history', appState.usageHistory.length]].forEach(([k, n]) => {
         const on = inventoryTab === k;
-        document.getElementById('inv-pane-' + k).classList.toggle('hidden', !on);
-        const b = document.getElementById('inv-tab-' + k);
+        const pane = document.getElementById('inv-pane-' + k), b = document.getElementById('inv-tab-' + k);
+        if (!pane || !b) return;
+        pane.classList.toggle('hidden', !on);
         b.setAttribute('aria-selected', String(on));
-        b.className = 'min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
-        document.getElementById('inv-tab-' + k + '-count').textContent = n;
+        b.className = 'min-h-[44px] flex-1 min-w-0 px-1.5 rounded-xl text-xs font-extrabold leading-tight break-words transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        const c = document.getElementById('inv-tab-' + k + '-count');
+        if (c) c.textContent = n;
       });
     }
     function openUsageHistoryModal(tab) {
