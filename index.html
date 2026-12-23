@@ -427,10 +427,10 @@
             <option value="Normaal">3 • Normaal</option>
             <option value="Laag">4 • Laag</option>
           </select>
-          <select id="task-status-filter" aria-label="Filter op status" onchange="renderTasks()" class="max-w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
-            <option value="all">Openstaand + Afgerond (alles van afdeling)</option>
-            <option value="open">Alleen openstaand</option>
-            <option value="done">Alleen afgerond</option>
+          <select id="task-status-filter" aria-label="Filter op status" onchange="renderTasks()" class="hidden max-w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+            <option value="open">Openstaand</option>
+            <option value="done">Afgerond</option>
+            <option value="time">Bestede tijd</option>
           </select>
           <select id="task-when-filter" aria-label="Filter op moment" onchange="renderTasks()" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
             <option value="all">Alle data</option>
@@ -441,6 +441,11 @@
         </div>
 
         <!-- TAKEN VAN DE GEKOZEN AFDELING (OPENSTAAND & AFGEROND) -->
+        <div role="tablist" aria-label="Openstaande of afgeronde taken" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+          <button type="button" role="tab" id="task-tab-open" onclick="setTaskStatusTab('open')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">📋 Open (<span id="task-tab-open-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-done" onclick="setTaskStatusTab('done')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">✅ Afgerond (<span id="task-tab-done-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-time" onclick="setTaskStatusTab('time')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">⏱ Tijd</button>
+        </div>
         <div id="tasks-list" class="space-y-4"></div>
       </section>
 
@@ -819,6 +824,12 @@
         <button onclick="closeModal('usage-history-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
       </div>
 
+      <div role="tablist" aria-label="Voorraad of verbruikshistorie" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
+        <button type="button" role="tab" id="inv-tab-stock" onclick="setInventoryTab('stock')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">📦 Voorraad (<span id="inv-tab-stock-count">0</span>)</button>
+        <button type="button" role="tab" id="inv-tab-history" onclick="setInventoryTab('history')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">🕘 Verbruikshistorie (<span id="inv-tab-history-count">0</span>)</button>
+      </div>
+
+      <div id="inv-pane-stock" class="space-y-5">
       <!-- Nieuw voorraadartikel toevoegen -->
       <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
         <div class="text-xs font-extrabold text-slate-800">+ Nieuw artikel in voorraad plaatsen</div>
@@ -846,8 +857,10 @@
         <div id="inventory-list-container" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </div>
 
+      </div>
+
       <!-- Verbruikshistorie -->
-      <div class="space-y-2 pt-2 border-t border-slate-100">
+      <div id="inv-pane-history" class="hidden space-y-2">
         <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Verbruikshistorie (Naslagwerk)</h4>
         <input id="hist-search" type="search" oninput="renderInventoryAndHistoryModal()" placeholder="Zoek op onderdeel, afdeling, omschrijving of persoon…" aria-label="Zoeken in verbruikshistorie" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
         <div id="usage-history-list-container" class="space-y-2"></div>
@@ -2756,7 +2769,7 @@
 
     function selectDepartmentFromHome(deptName) {
       selectedDeptFilter = deptName;
-      document.getElementById('task-status-filter').value = 'all';
+      document.getElementById('task-status-filter').value = 'open';
       document.getElementById('view-home-tiles').classList.add('hidden');
       switchMainTab('tasks');
       renderDepartmentFilters();
@@ -3189,10 +3202,67 @@
       showToast('Taak bijgewerkt ✓');
     }
 
+    // Tabbladen Openstaand / Afgerond (de verborgen statusselect blijft de bron)
+    function setTaskStatusTab(which) {
+      document.getElementById('task-status-filter').value = ['done', 'time'].includes(which) ? which : 'open';
+      renderTasks();
+    }
+    function updateTaskStatusTabs(statusFilter, openN, doneN) {
+      [['open', openN], ['done', doneN], ['time', null]].forEach(([k, n]) => {
+        const b = document.getElementById('task-tab-' + k);
+        if (!b) return;
+        const on = statusFilter === k;
+        b.setAttribute('aria-selected', String(on));
+        b.className = 'min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        const c = document.getElementById('task-tab-' + k + '-count');
+        if (c) c.textContent = n;
+      });
+    }
+
+    // ⏱ Bestede tijd per persoon (uit afgeronde taken), apart van de takenlijst
+    let taskTimePeriod = 'month';
+    function setTaskTimePeriod(p) { taskTimePeriod = ['week', 'month', 'year', 'all'].includes(p) ? p : 'month'; renderTasks(); }
+    function renderTaskTimeOverview(tasks) {
+      const today = getLocalTodayIso();
+      const from = taskTimePeriod === 'week' ? mondayOfIso(today)
+        : taskTimePeriod === 'month' ? today.slice(0, 8) + '01'
+        : taskTimePeriod === 'year' ? today.slice(0, 5) + '01-01' : '';
+      const rows = tasks.filter(t => t.done && t.completionLog && Number(t.completionLog.minutes) > 0)
+        .filter(t => !from || String(t.completionLog.completedAt || '') >= from);
+      const byPerson = {};
+      rows.forEach(t => {
+        const who = String(t.completionLog.completedBy || 'Onbekend');
+        (byPerson[who] = byPerson[who] || { min: 0, items: [] });
+        byPerson[who].min += Number(t.completionLog.minutes) || 0;
+        byPerson[who].items.push(t);
+      });
+      const people = Object.entries(byPerson).sort((a, b) => b[1].min - a[1].min);
+      const total = people.reduce((n, [, v]) => n + v.min, 0);
+      const pb = (k, label) => `<button type="button" onclick="setTaskTimePeriod('${k}')" aria-pressed="${taskTimePeriod === k}" class="min-h-[40px] px-3 rounded-xl border text-xs font-bold ${taskTimePeriod === k ? 'border-[#3B4622] bg-[#3B4622] text-white' : 'border-slate-300 bg-white text-slate-700'}">${label}</button>`;
+      const head = `<div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5">${pb('week', 'Deze week')}${pb('month', 'Deze maand')}${pb('year', 'Dit jaar')}${pb('all', 'Alles')}</div>
+          <div class="text-xs font-extrabold text-slate-700">Totaal: ${esc(fmtMinutes(total))}</div>
+        </div>`;
+      if (!people.length) return `<div class="space-y-3">${head}<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Geen vastgelegde tijd in deze periode${selectedDeptFilter === 'ALL' ? '' : ' voor ' + esc(selectedDeptFilter)}.</div></div>`;
+      return `<div class="space-y-3">${head}${people.map(([who, v]) => {
+        const items = v.items.slice().sort((a, b) => String(b.completionLog.completedAt || '').localeCompare(String(a.completionLog.completedAt || '')));
+        return `<details class="bg-white rounded-2xl border border-slate-200 p-3.5">
+          <summary class="cursor-pointer flex items-center justify-between gap-2 min-h-[40px]">
+            <span class="font-extrabold text-sm text-slate-900 min-w-0 break-words">👤 ${esc(who)}</span>
+            <span class="shrink-0 text-xs font-bold text-[#3B4622]">${esc(fmtMinutes(v.min))} • ${items.length} ${items.length === 1 ? 'taak' : 'taken'}</span>
+          </summary>
+          <div class="mt-2 divide-y divide-slate-100">${items.map(t => `<div class="py-1.5 flex items-start justify-between gap-2 text-xs">
+              <div class="min-w-0"><div class="font-semibold text-slate-800 [overflow-wrap:anywhere]">${esc(t.title)}</div><div class="text-[11px] text-slate-500">${esc(t.dept)}${t.completionLog.completedAt ? ' • ' + esc(fmtNlDate(t.completionLog.completedAt)) : ''}${t.completionLog.units > 1 ? ' • ' + esc(t.completionLog.units) + ' stuks' : ''}</div></div>
+              <div class="shrink-0 font-bold text-slate-700">${esc(fmtMinutes(t.completionLog.minutes))}</div>
+            </div>`).join('')}</div>
+        </details>`;
+      }).join('')}</div>`;
+    }
+
     function resetTaskFilters() {
       document.getElementById('task-search').value = '';
       document.getElementById('task-urgency-filter').value = 'all';
-      document.getElementById('task-status-filter').value = 'all';
+      document.getElementById('task-status-filter').value = 'open';
       document.getElementById('task-when-filter').value = 'all';
       renderTasks();
     }
@@ -3212,7 +3282,8 @@
     function renderTasks() {
       const list = document.getElementById('tasks-list');
       const search = (document.getElementById('task-search').value || '').toLowerCase();
-      const statusFilter = document.getElementById('task-status-filter').value;
+      let statusFilter = document.getElementById('task-status-filter').value;
+      if (statusFilter !== 'done' && statusFilter !== 'time') statusFilter = 'open';
 
       const whenFilter = (document.getElementById('task-when-filter') || {}).value || 'all';
       const todayIso = getLocalTodayIso();
@@ -3238,19 +3309,30 @@
       const openTasks = deptTasks
         .filter(t => !t.done && (urgencyFilter === 'all' || urgencyOf(t.priority).value === urgencyFilter))
         .sort((a, b) => (urgencyOf(a.priority).n - urgencyOf(b.priority).n) || String(a.date || '9999').localeCompare(String(b.date || '9999')));
-      const doneTasks = deptTasks.filter(t => t.done && (urgencyFilter === 'all' || urgencyOf(t.priority).value === urgencyFilter));
+      // Afgerond: meest recent afgeronde taak bovenaan
+      const doneAt = t => String((t.completionLog && t.completionLog.completedAt) || t.date || '');
+      const doneTasks = deptTasks.filter(t => t.done && (urgencyFilter === 'all' || urgencyOf(t.priority).value === urgencyFilter))
+        .sort((a, b) => doneAt(b).localeCompare(doneAt(a)));
+      updateTaskStatusTabs(statusFilter, openTasks.length, doneTasks.length);
+      if (statusFilter === 'time') {
+        // Eigen periodekeuze; afdeling en zoekopdracht tellen wel mee, het datumfilter (geplande datum) niet
+        const q = search;
+        const base = appState.tasks.filter(t => (selectedDeptFilter === 'ALL' || t.dept === selectedDeptFilter)
+          && (!q || `${t.title} ${t.dept} ${(t.completionLog && t.completionLog.completedBy) || ''}`.toLowerCase().includes(q)));
+        list.innerHTML = renderTaskTimeOverview(base);
+        return;
+      }
 
       // Lege staat: filters of zoekopdracht geven niets terug, met een uitweg
-      const filtersActive = !!search || urgencyFilter !== 'all' || statusFilter !== 'all' || whenFilter !== 'all';
+      const filtersActive = !!search || urgencyFilter !== 'all' || whenFilter !== 'all';
       const visibleCount = statusFilter === 'open' ? openTasks.length : statusFilter === 'done' ? doneTasks.length : openTasks.length + doneTasks.length;
       if (filtersActive && visibleCount === 0) {
         const parts = [];
         if (search) parts.push(`zoekopdracht “${esc(document.getElementById('task-search').value.trim())}”`);
         if (urgencyFilter !== 'all') parts.push(`urgentie ${esc(urgencyOf(urgencyFilter).label)}`);
-        if (statusFilter !== 'all') parts.push(statusFilter === 'open' ? 'alleen openstaand' : 'alleen afgerond');
         list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
           <div class="text-3xl" aria-hidden="true">🔍</div>
-          <div class="text-sm font-bold text-slate-800">Geen taken gevonden</div>
+          <div class="text-sm font-bold text-slate-800">Geen ${statusFilter === 'done' ? 'afgeronde' : 'openstaande'} taken gevonden</div>
           <div class="text-xs text-slate-500">Met ${parts.join(' + ')} is er niets in ${selectedDeptFilter === 'ALL' ? 'alle afdelingen' : 'afdeling ' + esc(selectedDeptFilter)}.</div>
           <button type="button" onclick="resetTaskFilters()" class="min-h-[44px] px-5 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">Filters en zoekopdracht wissen</button>
         </div>`;
@@ -3662,8 +3744,21 @@
     }
 
     // ==================== VOORRAAD & VERBRUIKSHISTORIE MODAL ====================
-    function openUsageHistoryModal() {
+    let inventoryTab = 'stock';
+    function setInventoryTab(which) {
+      inventoryTab = which === 'history' ? 'history' : 'stock';
+      [['stock', appState.inventory.length], ['history', appState.usageHistory.length]].forEach(([k, n]) => {
+        const on = inventoryTab === k;
+        document.getElementById('inv-pane-' + k).classList.toggle('hidden', !on);
+        const b = document.getElementById('inv-tab-' + k);
+        b.setAttribute('aria-selected', String(on));
+        b.className = 'min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        document.getElementById('inv-tab-' + k + '-count').textContent = n;
+      });
+    }
+    function openUsageHistoryModal(tab) {
       renderInventoryAndHistoryModal();
+      setInventoryTab(tab === 'history' ? 'history' : 'stock');
       document.getElementById('usage-history-modal').classList.remove('hidden');
     }
 
@@ -3745,6 +3840,9 @@
 
     function renderInventoryAndHistoryModal() {
       const invContainer = document.getElementById('inventory-list-container');
+      const sc = document.getElementById('inv-tab-stock-count'), hc = document.getElementById('inv-tab-history-count');
+      if (sc) sc.textContent = appState.inventory.length;
+      if (hc) hc.textContent = appState.usageHistory.length;
       const reorderN = appState.inventory.filter(needsReorder).length;
       document.getElementById('inv-reorder-count').textContent = reorderN;
       const fbtn = document.getElementById('inv-filter-reorder');
