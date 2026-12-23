@@ -44,6 +44,11 @@
     :focus-visible { outline: 2px solid var(--t11-lime); outline-offset: 2px; }
 
     /* Tailwind-kleuren omzetten naar het TREE11-palet (specificiteit hoger dan Tailwind zelf) */
+    /* Vensters op iPhone: hoogte van het zichtbare scherm (dvh, met vh als terugval) en niet doorscrollen naar de achtergrond */
+    body .max-h-\[90vh\] { max-height: 90vh; overscroll-behavior: contain; }
+    @supports (height: 1dvh) { body .max-h-\[90vh\] { max-height: 90dvh; } }
+    /* Kop met ✕ blijft bovenaan staan tijdens het scrollen */
+    .t11-sticky-head { position: sticky; top: -1.5rem; z-index: 10; background: #fff; margin: -1.5rem -1.5rem 0; padding: 1.5rem 1.5rem 0.75rem; }
     body .bg-slate-100 { background-color: #F0F2EC; }
     body .bg-slate-50 { background-color: var(--t11-bg-soft); }
     body .bg-slate-200 { background-color: #E4E8DD; }
@@ -1020,7 +1025,7 @@
   <!-- MODAL: NIEUWE TAAK -->
   <div id="new-task-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+      <div class="t11-sticky-head flex justify-between items-center border-b border-slate-100 pb-3">
         <h3 class="font-extrabold text-lg text-slate-900">+ Nieuwe Onderhoudstaak</h3>
         <button type="button" onclick="closeModal('new-task-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
       </div>
@@ -1749,9 +1754,9 @@
   <!-- MODAL: CLOUD SYNC (SUPABASE) -->
   <div id="cloud-sync-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+      <div class="t11-sticky-head flex justify-between items-center gap-2 border-b border-slate-100 pb-3">
         <h3 class="font-extrabold text-lg text-slate-900">☁️ Live Cloud Sync (Telefoon & Laptop)</h3>
-        <button onclick="closeModal('cloud-sync-modal')" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        <button type="button" onclick="closeModal('cloud-sync-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
       </div>
       <p class="text-xs text-slate-600 leading-relaxed">
         Koppel een gratis <strong>Supabase</strong>-project (tabel <code>tree11_state</code> met kolommen <code>id</code> text primary key en <code>payload</code> jsonb) zodat al je taken, projecten, voorraad, verbruikshistorie, foto's en tekeningen live synchroon blijven tussen al je apparaten.
