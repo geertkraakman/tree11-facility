@@ -3694,6 +3694,16 @@
       renderInventoryAndHistoryModal();
     }
 
+    // Artikel uit de voorraad halen. De verbruikshistorie blijft staan (die verwijst op naam).
+    function deleteInventoryItem(id) {
+      const item = appState.inventory.find(i => i.id === id);
+      if (!item) return;
+      if (!confirm(`"${item.name}" uit de voorraad verwijderen?\n\nEerder verbruik in de historie blijft bewaard.`)) return;
+      appState.inventory = appState.inventory.filter(i => i.id !== id);
+      saveAppState();
+      renderInventoryAndHistoryModal();
+      showToast('🗑️ Verwijderd uit de voorraad: ' + item.name);
+    }
     function adjustInventoryStock(id, delta) {
       const item = appState.inventory.find(i => i.id === id);
       if (!item) return;
@@ -3756,6 +3766,7 @@
           <div class="flex items-center gap-1.5 shrink-0">
             <button onclick="adjustInventoryStock(${jsArg(i.id)}, -1)" aria-label="Voorraad ${esc(i.name)} verlagen" class="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">-</button>
             <button onclick="adjustInventoryStock(${jsArg(i.id)}, 1)" aria-label="Voorraad ${esc(i.name)} verhogen" class="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">+</button>
+            <button type="button" onclick="deleteInventoryItem(${jsArg(i.id)})" aria-label="${esc('Uit voorraad verwijderen: ' + i.name)}" title="Uit voorraad verwijderen" class="w-9 h-9 ml-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm">🗑️</button>
           </div>
         </div>`;
       }).join('') || `<div class="sm:col-span-2 text-xs text-slate-500 p-4 rounded-2xl border border-slate-200 text-center">${invOnlyReorder ? 'Niets te bestellen: alles boven het minimum. 🎉' : 'Nog geen artikelen in voorraad.'}</div>`;
@@ -10025,7 +10036,7 @@
       'importBackupJson'
     ];
     // Alleen de beheerder: taken en storingen verwijderen
-    const ADMIN_ACTIONS = ['deleteTask', 'deleteTaskFromEdit'];
+    const ADMIN_ACTIONS = ['deleteTask', 'deleteTaskFromEdit', 'deleteInventoryItem'];
     function cloudRoleNow() { const s = readCloudSession(); return (s && s.role) || ''; }
     function canManage() { return ['beheerder', 'hoofd'].includes(cloudRoleNow()); }
     function canAdmin() { return cloudRoleNow() === 'beheerder'; }
