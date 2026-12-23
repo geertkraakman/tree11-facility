@@ -442,9 +442,9 @@
 
         <!-- TAKEN VAN DE GEKOZEN AFDELING (OPENSTAAND & AFGEROND) -->
         <div role="tablist" aria-label="Openstaande of afgeronde taken" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
-          <button type="button" role="tab" id="task-tab-open" onclick="setTaskStatusTab('open')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">📋 Open (<span id="task-tab-open-count">0</span>)</button>
-          <button type="button" role="tab" id="task-tab-done" onclick="setTaskStatusTab('done')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">✅ Afgerond (<span id="task-tab-done-count">0</span>)</button>
-          <button type="button" role="tab" id="task-tab-time" onclick="setTaskStatusTab('time')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">⏱ Tijd</button>
+          <button type="button" role="tab" id="task-tab-open" onclick="setTaskStatusTab('open')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">📋 Open (<span id="task-tab-open-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-done" onclick="setTaskStatusTab('done')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">✅ Afgerond (<span id="task-tab-done-count">0</span>)</button>
+          <button type="button" role="tab" id="task-tab-time" onclick="setTaskStatusTab('time')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">⏱ Tijd</button>
         </div>
         <div id="tasks-list" class="space-y-4"></div>
       </section>
@@ -825,8 +825,8 @@
       </div>
 
       <div role="tablist" aria-label="Voorraad of verbruikshistorie" class="flex gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
-        <button type="button" role="tab" id="inv-tab-stock" onclick="setInventoryTab('stock')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">📦 Voorraad (<span id="inv-tab-stock-count">0</span>)</button>
-        <button type="button" role="tab" id="inv-tab-history" onclick="setInventoryTab('history')" class="min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition">🕘 Verbruikshistorie (<span id="inv-tab-history-count">0</span>)</button>
+        <button type="button" role="tab" id="inv-tab-stock" onclick="setInventoryTab('stock')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">📦 Voorraad (<span id="inv-tab-stock-count">0</span>)</button>
+        <button type="button" role="tab" id="inv-tab-history" onclick="setInventoryTab('history')" class="min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition">🕘 Historie (<span id="inv-tab-history-count">0</span>)</button>
       </div>
 
       <div id="inv-pane-stock" class="space-y-5">
@@ -3213,7 +3213,7 @@
         if (!b) return;
         const on = statusFilter === k;
         b.setAttribute('aria-selected', String(on));
-        b.className = 'min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        b.className = 'min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
         const c = document.getElementById('task-tab-' + k + '-count');
         if (c) c.textContent = n;
       });
@@ -3752,7 +3752,7 @@
         document.getElementById('inv-pane-' + k).classList.toggle('hidden', !on);
         const b = document.getElementById('inv-tab-' + k);
         b.setAttribute('aria-selected', String(on));
-        b.className = 'min-h-[44px] flex-1 px-3 rounded-xl text-xs font-extrabold transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
+        b.className = 'min-h-[44px] flex-1 px-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ' + (on ? 'bg-white text-[#3B4622] shadow-sm border border-slate-200' : 'text-slate-500 hover:text-slate-800');
         document.getElementById('inv-tab-' + k + '-count').textContent = n;
       });
     }
