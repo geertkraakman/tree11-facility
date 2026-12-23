@@ -2074,6 +2074,36 @@
   </div>
 
   <!-- MODAL: LEVERANCIERS BEHEREN -->
+  <!-- Onderhoudsvideo bij een apparaatsoort (alleen beheerder) -->
+  <div id="guide-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="t11-sticky-head flex justify-between items-center gap-2 border-b border-slate-100 pb-3">
+        <div class="min-w-0">
+          <h3 class="font-extrabold text-lg text-slate-900">🎬 Onderhoudsvideo</h3>
+          <p id="guide-for" class="text-xs text-slate-500 break-words"></p>
+        </div>
+        <button type="button" onclick="closeModal('guide-modal')" aria-label="Sluiten" class="min-w-[44px] min-h-[44px] -mr-2 text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+      <input id="guide-eq" type="hidden" />
+      <div id="guide-list" class="space-y-1.5"></div>
+      <div class="text-xs font-extrabold text-slate-800 pt-1">+ Video toevoegen</div>
+      <div>
+        <label for="guide-url" class="block text-xs font-bold text-slate-700 mb-1">Link naar de video (YouTube of andere https-link)</label>
+        <input id="guide-url" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" maxlength="500" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label for="guide-label" class="block text-xs font-bold text-slate-700 mb-1">Naam van de knop (bijv. "Ketting smeren")</label>
+        <input id="guide-label" type="text" placeholder="Onderhoudsvideo" maxlength="60" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <p class="text-[11px] text-slate-500">Je kunt meerdere video's toevoegen. Ze gelden voor alle apparaten van deze soort, ook op andere locaties. Iedereen ziet ze bij het apparaat, na het scannen van de QR-code en op gekoppelde onderhoudstaken.</p>
+      <div id="guide-error" class="hidden text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2" role="alert"></div>
+      <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeModal('guide-modal')" class="min-h-[44px] px-4 rounded-xl bg-slate-100 text-xs font-bold">Klaar</button>
+        <button type="button" onclick="saveGuide()" class="min-h-[44px] px-4 rounded-xl bg-[#3B4622] hover:bg-[#4A5A2A] text-white text-xs font-bold">+ Video toevoegen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="suppliers-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[94vh] flex flex-col">
       <div class="flex justify-between items-center border-b border-slate-100 px-5 pt-5 pb-3">
@@ -2582,6 +2612,8 @@
         inventory: list('inventory', DEFAULT_INVENTORY),
         usageHistory: list('usageHistory', DEFAULT_USAGE_HISTORY),
         suppliers: list('suppliers', DEFAULT_SUPPLIERS),
+        // Onderhoudsvideo's per apparaatsoort (alleen https-links)
+        guides: list('guides', []).filter(g => g && typeof g.id === 'string' && typeof g.key === 'string' && typeof g.url === 'string'),
         roster: normalizeRoster(saved && saved.roster),
         cloudConfig: defaultCloudConfig(saved && saved.cloudConfig),
         updatedAt: (saved && saved.updatedAt) ? saved.updatedAt : '',
@@ -3108,6 +3140,7 @@
                 ${!t.done ? `<button type="button" onclick="cycleTaskUrgency(${jsArg(t.id)})" title="Tik om de urgentie te wijzigen" aria-label="Urgentie ${esc(urgencyOf(t.priority).label)}, tik om te wijzigen" class="text-[11px] font-bold px-2.5 min-h-[28px] rounded-full ${urgencyOf(t.priority).badge}">${urgencyOf(t.priority).icon} ${esc(urgencyOf(t.priority).label)}</button>` : ''}
               </div>
               ${t.notes ? `<p class="text-xs text-slate-600 mt-1 whitespace-pre-line">${esc(t.notes)}</p>` : ''}
+              ${(() => { const v = guideLinkHtml(eqForTask(t)); return v ? `<div class="mt-2 flex flex-wrap gap-1.5">${v}</div>` : ''; })()}
               ${(t.photos || []).length ? `<div class="mt-2 flex flex-wrap gap-1.5">${t.photos.map(ph => `<div class="w-16 h-16 rounded-lg overflow-hidden border border-slate-200">${photoImgHtml(ph, 'w-16 h-16 object-cover cursor-zoom-in bg-slate-100 text-[9px]', 'onclick="openLightbox(this.src)"')}</div>`).join('')}</div>` : ''}
               ${logHtml}
               ${t.done ? `<div class="text-[11px] text-slate-400 mt-1.5 flex flex-wrap gap-3">
@@ -7155,6 +7188,92 @@
 
     // ==================== APPARATUUR & TEAM ====================
     // Veilige contactlinks: alleen geldige vormen worden een link, de rest blijft gewone tekst
+    // ==================== ONDERHOUDSVIDEO'S PER APPARAATSOORT ====================
+    // Alleen https-links (geen javascript:, data: of http:)
+    function safeHttpsUrl(u) {
+      try {
+        const x = new URL(String(u || '').trim());
+        return x.protocol === 'https:' && !x.username && !x.password && x.href.length <= 500 ? x.href : '';
+      } catch (e) { return ''; }
+    }
+    // Soort apparaat: reeksnaam (bijv. "Concept2 RowErg") of de naam zonder nummer; geldt over alle locaties heen
+    function guideKeyOf(eq) { return eq ? normJobTitle(eq.group || eq.name) : ''; }
+    function guideNameOf(eq) { return eq ? String(eq.group || eq.name || '').replace(/\s*#?\d+\s*$/, '').trim() : ''; }
+    function guidesFor(key) { return key ? (appState.guides || []).filter(g => g.key === key && safeHttpsUrl(g.url)) : []; }
+    // Apparaat bij een taak: direct gekoppeld, of het eerste apparaat van de reeks
+    function eqForTask(t) {
+      if (!t) return null;
+      if (t.equipmentId) { const e = appState.equipment.find(x => x.id === t.equipmentId); if (e) return e; }
+      if (t.series && t.series.key) { const u = eqGroupUnits(t.series.key); if (u.length) return u[0]; }
+      return null;
+    }
+    // Alle video's van deze apparaatsoort als knoppen (openen in een nieuw venster / de YouTube-app)
+    function guideLinkHtml(eq) {
+      return guidesFor(guideKeyOf(eq)).map(g =>
+        `<a href="${esc(safeHttpsUrl(g.url))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold break-words">▶️ ${esc(g.label || 'Onderhoudsvideo')}</a>`
+      ).join(' ');
+    }
+    // Op de apparaatkaart: de video's voor iedereen, beheren alleen voor de beheerder
+    function guideBlockHtml(eq) {
+      if (!guideKeyOf(eq)) return '';
+      const links = guideLinkHtml(eq);
+      return `<div class="flex flex-wrap items-center gap-1.5">${links}<button type="button" onclick="openGuideModal(${jsArg(eq.id)})" class="min-h-[40px] px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold">${links ? '✏️ Video\'s' : '🎬 + Onderhoudsvideo'}</button></div>`;
+    }
+    function renderGuideModalList(eq) {
+      const box = document.getElementById('guide-list');
+      const list = guidesFor(guideKeyOf(eq));
+      box.innerHTML = list.length
+        ? list.map(g => `<div class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-white">
+            <div class="min-w-0 flex-1"><div class="text-xs font-bold text-slate-900 break-words">▶️ ${esc(g.label || 'Onderhoudsvideo')}</div><div class="text-[11px] text-slate-500 [overflow-wrap:anywhere]">${esc(g.url)}</div></div>
+            <button type="button" onclick="removeGuide(${jsArg(g.id)})" aria-label="${esc('Video weghalen: ' + (g.label || 'Onderhoudsvideo'))}" class="shrink-0 min-w-[40px] min-h-[40px] rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">🗑️</button>
+          </div>`).join('')
+        : '<div class="text-xs text-slate-500">Nog geen video\'s voor deze soort.</div>';
+    }
+    function openGuideModal(eqId) {
+      const eq = appState.equipment.find(x => x.id === eqId);
+      if (!eq || !guideKeyOf(eq)) return;
+      document.getElementById('guide-eq').value = eq.id;
+      document.getElementById('guide-for').textContent = `Voor alle: ${guideNameOf(eq)}`;
+      document.getElementById('guide-url').value = '';
+      document.getElementById('guide-label').value = '';
+      document.getElementById('guide-error').classList.add('hidden');
+      renderGuideModalList(eq);
+      document.getElementById('guide-modal').classList.remove('hidden');
+    }
+    function refreshAfterGuideChange(eq) {
+      saveAppState();
+      renderEquipment();
+      renderTasks();
+      if (eq) renderGuideModalList(eq);
+    }
+    // Voegt een video toe (het venster blijft open, zodat je er meer achter elkaar kunt toevoegen)
+    function saveGuide() {
+      const eq = appState.equipment.find(x => x.id === document.getElementById('guide-eq').value);
+      const err = document.getElementById('guide-error');
+      if (!eq) return;
+      const url = safeHttpsUrl(document.getElementById('guide-url').value);
+      if (!url) { err.textContent = 'Plak een volledige link die begint met https://, bijvoorbeeld https://youtu.be/…'; err.classList.remove('hidden'); return; }
+      const key = guideKeyOf(eq);
+      if (!Array.isArray(appState.guides)) appState.guides = [];
+      if (appState.guides.some(x => x.key === key && x.url === url)) { err.textContent = 'Deze video staat er al bij.'; err.classList.remove('hidden'); return; }
+      if (appState.guides.filter(x => x.key === key).length >= 30) { err.textContent = 'Maximaal 30 video\'s per apparaatsoort.'; err.classList.remove('hidden'); return; }
+      const label = document.getElementById('guide-label').value.trim().slice(0, 60) || 'Onderhoudsvideo';
+      appState.guides.push({ id: 'gd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), key, name: guideNameOf(eq), label, url, addedBy: currentUser ? currentUser.name : '', addedAt: getLocalTodayIso() });
+      err.classList.add('hidden');
+      document.getElementById('guide-url').value = '';
+      document.getElementById('guide-label').value = '';
+      refreshAfterGuideChange(eq);
+      showToast(`🎬 "${label}" toegevoegd bij ${guideNameOf(eq)}.`);
+    }
+    function removeGuide(guideId) {
+      const g = (appState.guides || []).find(x => x.id === guideId);
+      if (!g) return;
+      if (!confirm(`Video "${g.label || 'Onderhoudsvideo'}" weghalen?`)) return;
+      appState.guides = appState.guides.filter(x => x.id !== guideId);
+      refreshAfterGuideChange(appState.equipment.find(x => x.id === document.getElementById('guide-eq').value));
+      showToast('Video weggehaald.');
+    }
+
     function telHref(p) {
       const digits = String(p || '').replace(/[^\d+]/g, '');
       return /^\+?\d{6,15}$/.test(digits) ? 'tel:' + digits : '';
@@ -7260,6 +7379,7 @@
               ${[30, 90, 180, 365].map(n => `<option value="${n}"${n === interval ? ' selected' : ''}>${n} dagen</option>`).join('')}
             </select>
           </div>
+          ${guideBlockHtml(eq)}
           ${hist.length ? `<details class="text-[11px] text-slate-600"><summary class="cursor-pointer font-bold min-h-[32px] flex items-center">Onderhoudslog (${hist.length})</summary><ul class="mt-1 space-y-0.5">${hist.map(h => `<li>${esc(fmtNlDate(h.date))} • door ${esc(h.by || '-')}${Number(h.minutes) > 0 ? ' • ⏱ ±' + esc(fmtMinutes(h.minutes)) : ''} • volgende ${esc(fmtNlDate(h.nextDate))}</li>`).join('')}</ul></details>` : ''}
           ${linked.length ? `<div class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">🔧 ${linked.length} open ${linked.length === 1 ? 'taak' : 'taken'}: ${esc(linked.slice(0, 2).map(t => t.title).join(' • '))}${linked.length > 2 ? ' …' : ''}</div>` : ''}
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
@@ -7324,6 +7444,7 @@
               <button type="button" onclick="openEquipmentBulk(${jsArg(key)})" class="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold">📅 Reeks aanpassen</button>
             </div>
           </div>
+          ${guideBlockHtml(first)}
           <details ${open ? 'open' : ''} ontoggle="toggleEqGroup(${jsArg(key)}, this.open)">
             <summary class="cursor-pointer min-h-[44px] flex items-center text-xs font-bold text-slate-700">Toon ${units.length} ${units.length === 1 ? 'apparaat' : 'apparaten'}</summary>
             <div>${units.map(unitRow).join('')}</div>
@@ -7660,6 +7781,7 @@
       const open = appState.tasks.filter(t => !t.done && t.equipmentId === eq.id);
       info.innerHTML = `<div class="font-extrabold text-emerald-900">${scanned ? '📷' : '🏋️'} ${esc(eq.name)}</div>
         <div class="text-emerald-900">${esc(eq.dept || '')} • status: <strong>${esc(eq.status || 'Operationeel')}</strong></div>
+        ${guideLinkHtml(eq) ? `<div class="pt-1 flex flex-wrap gap-1.5">${guideLinkHtml(eq)}</div>` : ''}
         ${open.length ? `<div class="font-bold text-amber-800">Er ${open.length === 1 ? 'staat al 1 open taak' : `staan al ${open.length} open taken`} voor dit apparaat: ${esc(open.slice(0, 2).map(t => t.title).join(' • '))}. Is het hetzelfde probleem? Dan hoef je het niet opnieuw te melden.</div>` : ''}`;
       info.classList.remove('hidden');
     }
@@ -10150,7 +10272,7 @@
       'importBackupJson'
     ];
     // Alleen de beheerder: taken en storingen verwijderen
-    const ADMIN_ACTIONS = ['deleteTask', 'deleteTaskFromEdit', 'deleteInventoryItem'];
+    const ADMIN_ACTIONS = ['deleteTask', 'deleteTaskFromEdit', 'deleteInventoryItem', 'openGuideModal', 'saveGuide', 'removeGuide'];
     function cloudRoleNow() { const s = readCloudSession(); return (s && s.role) || ''; }
     function canManage() { return ['beheerder', 'hoofd'].includes(cloudRoleNow()); }
     function canAdmin() { return cloudRoleNow() === 'beheerder'; }
