@@ -2723,11 +2723,7 @@
     }
 
     function handleTeamLogin() {
-      quickLoginGeert(); return; // naam komt altijd uit het account; zonder inlog eerst inloggen
-      const name = document.getElementById('login-name').value.trim() || 'Collega';
-      const role = document.getElementById('login-role').value;
-      currentUser = { name, role };
-      enterApp();
+      quickLoginGeert(); // naam en rol komen altijd uit het account; zonder inlog eerst inloggen
     }
 
     function enterApp() {
@@ -3675,7 +3671,7 @@
       const name = document.getElementById('inv-add-name').value.trim();
       const qty = parseFloat(document.getElementById('inv-add-qty').value);
       const unit = document.getElementById('inv-add-unit').value.trim() || 'stuks';
-      if (!name || isNaN(qty) || qty < 0) return alert('Vul een geldige naam en voorraadstand in.');
+      if (!name || isNaN(qty) || qty < 0) { showToast('⚠️ Vul een geldige naam en voorraadstand in.'); return; }
 
       const existing = appState.inventory.find(i => i.name.toLowerCase() === name.toLowerCase());
       if (existing) {
