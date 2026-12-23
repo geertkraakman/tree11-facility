@@ -6322,7 +6322,8 @@
 
     // Werkdagen (ma t/m vr). Feestdagen worden niet meegerekend: pas een datum in de afdeling aan als dat nodig is.
     function isWeekendIso(iso) {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+      if (!m) return false; // lege of ongeldige datum: niet laten crashen
       const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
       return d === 0 || d === 6;
     }
@@ -6343,8 +6344,9 @@
       return n;
     }
     function diffDaysIso(a, b) { // b - a in kalenderdagen
-      const p = (x) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x); return Date.UTC(+m[1], +m[2] - 1, +m[3]); };
-      return Math.round((p(b) - p(a)) / 86400000);
+      const p = (x) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; };
+      const diff = Math.round((p(b) - p(a)) / 86400000);
+      return Number.isFinite(diff) ? diff : 0; // ongeldige datum telt als 0 dagen in plaats van een fout
     }
     function fmtNlDate(iso) {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
